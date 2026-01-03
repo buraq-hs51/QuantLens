@@ -1,0 +1,220 @@
+# =============================================================================
+# Spark Worker Deployment (Multi-Node Executors)
+# =============================================================================
+# Stateful workers that join the Spark master cluster
+# =============================================================================
+
+---
+# Spark Worker StatefulSet for stable network identities
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: spark-worker
+  namespace: spark
+  labels:
+    app.kubernetes.io/name: spark
+    app.kubernetes.io/component: worker
+spec:
+  serviceName: spark-worker-headless
+  replicas: 3
+  podManagementPolicy: Parallel
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: spark
+      app.kubernetes.io/component: worker
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: spark
+        app.kubernetes.io/component: worker
+    spec:
+      serviceAccountName: spark-executor
+      containers:
+        - name: spark-worker
+          image: bitnami/spark:3.5.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: web-ui
+              containerPort: 8081
+              protocol: TCP
+            - name: executor
+              containerPort: 7078
+              protocol: TCP
+          env:
+            - name: SPARK_MODE
+              value: "worker"
+            - name: SPARK_MASTER_URL
+              value: "spark://spark-master:7077"
+            - name: SPARK_WORKER_CORES
+              value: "2"
+            - name: SPARK_WORKER_MEMORY
+              value: "4g"
+            - name: SPARK_WORKER_WEBUI_PORT
+              value: "8081"
+            - name: SPARK_RPC_AUTHENTICATION_ENABLED
+              value: "no"
+            - name: SPARK_RPC_ENCRYPTION_ENABLED
+              value: "no"
+            - name: SPARK_LOCAL_STORAGE_ENCRYPTION_ENABLED
+              value: "no"
+            - name: SPARK_SSL_ENABLED
+              value: "no"
+            - name: SPARK_WORKER_OPTS
+              value: "-Dspark.worker.cleanup.enabled=true -Dspark.worker.cleanup.interval=1800"
+            # Pod name for unique worker identification
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+          resources:
+            requests:
+              cpu: "1"
+              memory: 4Gi
+            limits:
+              cpu: "2"
+              memory: 6Gi
+          volumeMounts:
+            - name: spark-local
+              mountPath: /tmp/spark-local
+            - name: spark-work
+              mountPath: /opt/bitnami/spark/work
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 8081
+            initialDelaySeconds: 60
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 8081
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+      volumes:
+        - name: spark-local
+          emptyDir:
+            sizeLimit: 10Gi
+        - name: spark-work
+          emptyDir:
+            sizeLimit: 5Gi
+      affinity:
+        # Spread workers across nodes
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                labelSelector:
+                  matchLabels:
+                    app.kubernetes.io/name: spark
+                    app.kubernetes.io/component: worker
+                topologyKey: kubernetes.io/hostname
+        # Prefer worker nodes
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - key: node-type
+                    operator: In
+                    values:
+                      - spark-worker
+      tolerations:
+        - key: "spark-worker"
+          operator: "Equal"
+          value: "true"
+          effect: "NoSchedule"
+
+---
+# Headless service for StatefulSet DNS
+apiVersion: v1
+kind: Service
+metadata:
+  name: spark-worker-headless
+  namespace: spark
+  labels:
+    app.kubernetes.io/name: spark
+    app.kubernetes.io/component: worker
+spec:
+  type: ClusterIP
+  clusterIP: None
+  ports:
+    - name: web-ui
+      port: 8081
+      targetPort: 8081
+      protocol: TCP
+    - name: executor
+      port: 7078
+      targetPort: 7078
+      protocol: TCP
+  selector:
+    app.kubernetes.io/name: spark
+    app.kubernetes.io/component: worker
+
+---
+# Horizontal Pod Autoscaler for Spark Workers
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: spark-worker-hpa
+  namespace: spark
+  labels:
+    app.kubernetes.io/name: spark
+    app.kubernetes.io/component: worker
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: StatefulSet
+    name: spark-worker
+  minReplicas: 2
+  maxReplicas: 10
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
+    - type: Resource
+      resource:
+        name: memory
+        target:
+          type: Utilization
+          averageUtilization: 80
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 60
+      policies:
+        - type: Pods
+          value: 2
+          periodSeconds: 60
+    scaleDown:
+      stabilizationWindowSeconds: 300
+      policies:
+        - type: Pods
+          value: 1
+          periodSeconds: 120
+
+---
+# Pod Disruption Budget for high availability
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: spark-worker-pdb
+  namespace: spark
+  labels:
+    app.kubernetes.io/name: spark
+    app.kubernetes.io/component: worker
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: spark
+      app.kubernetes.io/component: worker

@@ -1,0 +1,146 @@
+{
+  "database": "trading_db",
+  "description": "Natural language to SQL examples for quantitative trading queries",
+  "examples": [
+    {
+      "question": "What is the total trading volume for AAPL today?",
+      "sql": "SELECT symbol, SUM(quantity) as total_volume, SUM(notional) as total_notional FROM trades WHERE symbol = 'AAPL' AND DATE(trade_timestamp) = CURDATE() GROUP BY symbol;",
+      "tables_used": ["trades"],
+      "difficulty": "easy",
+      "explanation": "Aggregates quantity and notional value for a specific symbol on the current date"
+    },
+    {
+      "question": "Show me all open orders with their fill percentage",
+      "sql": "SELECT order_id, symbol, side, order_type, quantity, filled_quantity, ROUND(filled_quantity / quantity * 100, 2) as fill_percentage, status FROM orders WHERE status IN ('OPEN', 'PARTIALLY_FILLED') ORDER BY created_at DESC;",
+      "tables_used": ["orders"],
+      "difficulty": "easy",
+      "explanation": "Lists open orders with calculated fill percentage"
+    },
+    {
+      "question": "What are my top 5 positions by unrealized P&L?",
+      "sql": "SELECT symbol, quantity, average_entry_price, current_price, unrealized_pnl, ROUND(unrealized_pnl / cost_basis * 100, 2) as return_pct FROM positions WHERE account_id = @account_id ORDER BY unrealized_pnl DESC LIMIT 5;",
+      "tables_used": ["positions"],
+      "difficulty": "easy",
+      "explanation": "Ranks positions by unrealized profit, includes return percentage"
+    },
+    {
+      "question": "Calculate the VWAP for TSLA in the last hour",
+      "sql": "SELECT symbol, SUM(close * volume) / SUM(volume) as vwap, SUM(volume) as total_volume FROM market_data WHERE symbol = 'TSLA' AND timestamp >= DATE_SUB(NOW(), INTERVAL 1 HOUR) AND interval_type = '1m' GROUP BY symbol;",
+      "tables_used": ["market_data"],
+      "difficulty": "medium",
+      "explanation": "Volume-weighted average price calculated from minute bars"
+    },
+    {
+      "question": "Show daily P&L trend for the last 30 days",
+      "sql": "SELECT pnl_date, SUM(realized_pnl) as realized, SUM(unrealized_pnl) as unrealized, SUM(total_pnl) as total_pnl, SUM(net_pnl) as net_pnl FROM pnl_daily WHERE pnl_date >= DATE_SUB(CURDATE(), INTERVAL 30 DAY) GROUP BY pnl_date ORDER BY pnl_date;",
+      "tables_used": ["pnl_daily"],
+      "difficulty": "easy",
+      "explanation": "Aggregates daily P&L across all positions for trend analysis"
+    },
+    {
+      "question": "What is my current portfolio beta and Sharpe ratio?",
+      "sql": "SELECT account_id, AVG(beta) as portfolio_beta, AVG(sharpe_ratio) as avg_sharpe, AVG(volatility) as avg_volatility FROM risk_metrics WHERE metric_date = (SELECT MAX(metric_date) FROM risk_metrics) GROUP BY account_id;",
+      "tables_used": ["risk_metrics"],
+      "difficulty": "medium",
+      "explanation": "Retrieves latest risk metrics aggregated at portfolio level"
+    },
+    {
+      "question": "Find stocks with unusual volume compared to 20-day average",
+      "sql": "WITH daily_vol AS (\n    SELECT symbol, DATE(timestamp) as trade_date, SUM(volume) as daily_volume\n    FROM market_data\n    WHERE interval_type = '1d' AND timestamp >= DATE_SUB(CURDATE(), INTERVAL 21 DAY)\n    GROUP BY symbol, DATE(timestamp)\n),\navg_vol AS (\n    SELECT symbol, AVG(daily_volume) as avg_20d_volume\n    FROM daily_vol\n    WHERE trade_date < CURDATE()\n    GROUP BY symbol\n)\nSELECT d.symbol, d.daily_volume as today_volume, a.avg_20d_volume,\n    ROUND(d.daily_volume / a.avg_20d_volume, 2) as volume_ratio\nFROM daily_vol d\nJOIN avg_vol a ON d.symbol = a.symbol\nWHERE d.trade_date = CURDATE() AND d.daily_volume > a.avg_20d_volume * 2\nORDER BY volume_ratio DESC;",
+      "tables_used": ["market_data"],
+      "difficulty": "hard",
+      "explanation": "Uses CTEs to compare current volume against 20-day average, filters for 2x+ volume"
+    },
+    {
+      "question": "Calculate my win rate by symbol over the last month",
+      "sql": "SELECT symbol, COUNT(*) as total_trades, SUM(CASE WHEN (side = 'SELL' AND price > entry_price) OR (side = 'BUY' AND price < entry_price) THEN 1 ELSE 0 END) as winning_trades, ROUND(SUM(CASE WHEN (side = 'SELL' AND price > entry_price) THEN 1 ELSE 0 END) / COUNT(*) * 100, 2) as win_rate FROM trades WHERE trade_timestamp >= DATE_SUB(NOW(), INTERVAL 1 MONTH) GROUP BY symbol ORDER BY win_rate DESC;",
+      "tables_used": ["trades"],
+      "difficulty": "medium",
+      "explanation": "Calculates winning trade percentage grouped by symbol"
+    },
+    {
+      "question": "Show accounts approaching margin call",
+      "sql": "SELECT a.account_id, a.account_name, a.total_equity, a.margin_used, a.margin_available, ROUND(a.margin_used / a.total_equity * 100, 2) as margin_utilization FROM accounts a WHERE a.status = 'ACTIVE' AND a.margin_available < a.margin_used * 0.25 ORDER BY margin_utilization DESC;",
+      "tables_used": ["accounts"],
+      "difficulty": "medium",
+      "explanation": "Identifies accounts where available margin is less than 25% of used margin"
+    },
+    {
+      "question": "What is the Value at Risk for my portfolio?",
+      "sql": "SELECT account_id, metric_date, SUM(var_95) as portfolio_var_95, SUM(var_99) as portfolio_var_99, SUM(cvar_95) as portfolio_cvar_95 FROM risk_metrics WHERE metric_date = (SELECT MAX(metric_date) FROM risk_metrics) GROUP BY account_id, metric_date;",
+      "tables_used": ["risk_metrics"],
+      "difficulty": "medium",
+      "explanation": "Aggregates VaR across all positions for portfolio-level risk"
+    },
+    {
+      "question": "Find the best performing sector this week",
+      "sql": "SELECT i.sector, COUNT(DISTINCT t.symbol) as symbols_traded, SUM(t.notional) as total_notional, SUM(p.realized_pnl) as total_realized_pnl FROM trades t JOIN instruments i ON t.symbol = i.symbol LEFT JOIN pnl_daily p ON t.symbol = p.symbol AND DATE(t.trade_timestamp) = p.pnl_date WHERE t.trade_timestamp >= DATE_SUB(NOW(), INTERVAL 7 DAY) GROUP BY i.sector ORDER BY total_realized_pnl DESC LIMIT 1;",
+      "tables_used": ["trades", "instruments", "pnl_daily"],
+      "difficulty": "hard",
+      "explanation": "Joins trades with instrument reference data and P&L to find best sector"
+    },
+    {
+      "question": "Show trading activity by hour of day",
+      "sql": "SELECT HOUR(trade_timestamp) as trading_hour, COUNT(*) as num_trades, SUM(notional) as total_notional, AVG(notional) as avg_trade_size FROM trades WHERE trade_timestamp >= DATE_SUB(NOW(), INTERVAL 30 DAY) GROUP BY HOUR(trade_timestamp) ORDER BY trading_hour;",
+      "tables_used": ["trades"],
+      "difficulty": "easy",
+      "explanation": "Aggregates trading activity by hour for pattern analysis"
+    },
+    {
+      "question": "Calculate Sharpe ratio for each symbol",
+      "sql": "WITH daily_returns AS (\n    SELECT symbol, pnl_date,\n        (total_pnl / LAG(total_pnl) OVER (PARTITION BY symbol ORDER BY pnl_date)) - 1 as daily_return\n    FROM pnl_daily\n    WHERE pnl_date >= DATE_SUB(CURDATE(), INTERVAL 252 DAY)\n)\nSELECT symbol,\n    AVG(daily_return) * 252 as annualized_return,\n    STDDEV(daily_return) * SQRT(252) as annualized_vol,\n    (AVG(daily_return) * 252) / (STDDEV(daily_return) * SQRT(252)) as sharpe_ratio\nFROM daily_returns\nWHERE daily_return IS NOT NULL\nGROUP BY symbol\nHAVING annualized_vol > 0\nORDER BY sharpe_ratio DESC;",
+      "tables_used": ["pnl_daily"],
+      "difficulty": "hard",
+      "explanation": "Uses window functions to calculate daily returns, then computes annualized Sharpe ratio"
+    },
+    {
+      "question": "What were the largest trades today?",
+      "sql": "SELECT trade_id, symbol, side, price, quantity, notional, trade_timestamp, trader_id FROM trades WHERE DATE(trade_timestamp) = CURDATE() ORDER BY notional DESC LIMIT 10;",
+      "tables_used": ["trades"],
+      "difficulty": "easy",
+      "explanation": "Simple query to find largest trades by notional value"
+    },
+    {
+      "question": "Show correlation between my positions",
+      "sql": "WITH position_returns AS (\n    SELECT p.symbol, d.pnl_date, d.total_pnl / pos.cost_basis as daily_return\n    FROM positions pos\n    JOIN pnl_daily d ON pos.symbol = d.symbol AND pos.account_id = d.account_id\n    WHERE d.pnl_date >= DATE_SUB(CURDATE(), INTERVAL 60 DAY)\n)\nSELECT a.symbol as symbol_a, b.symbol as symbol_b,\n    (COUNT(*) * SUM(a.daily_return * b.daily_return) - SUM(a.daily_return) * SUM(b.daily_return)) /\n    (SQRT(COUNT(*) * SUM(a.daily_return * a.daily_return) - POWER(SUM(a.daily_return), 2)) *\n     SQRT(COUNT(*) * SUM(b.daily_return * b.daily_return) - POWER(SUM(b.daily_return), 2))) as correlation\nFROM position_returns a\nJOIN position_returns b ON a.pnl_date = b.pnl_date AND a.symbol < b.symbol\nGROUP BY a.symbol, b.symbol\nORDER BY ABS(correlation) DESC;",
+      "tables_used": ["positions", "pnl_daily"],
+      "difficulty": "hard",
+      "explanation": "Calculates Pearson correlation coefficient between position returns"
+    },
+    {
+      "question": "Find traders who exceeded their daily trading limit",
+      "sql": "SELECT t.trader_id, tr.full_name, tr.trading_limit, SUM(t.notional) as today_volume FROM trades t JOIN traders tr ON t.trader_id = tr.trader_id WHERE DATE(t.trade_timestamp) = CURDATE() GROUP BY t.trader_id, tr.full_name, tr.trading_limit HAVING SUM(t.notional) > tr.trading_limit;",
+      "tables_used": ["trades", "traders"],
+      "difficulty": "medium",
+      "explanation": "Compares daily trading volume against trader limits"
+    },
+    {
+      "question": "Show me the Greeks for my options positions",
+      "sql": "SELECT r.symbol, i.name, p.quantity, r.delta, r.gamma, r.theta, r.vega, r.delta * p.quantity as position_delta, r.gamma * p.quantity as position_gamma FROM risk_metrics r JOIN positions p ON r.symbol = p.symbol AND r.account_id = p.account_id JOIN instruments i ON r.symbol = i.symbol WHERE i.instrument_type = 'OPTION' AND r.metric_date = (SELECT MAX(metric_date) FROM risk_metrics);",
+      "tables_used": ["risk_metrics", "positions", "instruments"],
+      "difficulty": "medium",
+      "explanation": "Retrieves option Greeks and calculates position-weighted exposure"
+    },
+    {
+      "question": "Calculate cumulative P&L since start of year",
+      "sql": "SELECT pnl_date, SUM(total_pnl) as daily_pnl, SUM(SUM(total_pnl)) OVER (ORDER BY pnl_date) as cumulative_pnl FROM pnl_daily WHERE pnl_date >= DATE_FORMAT(CURDATE(), '%Y-01-01') GROUP BY pnl_date ORDER BY pnl_date;",
+      "tables_used": ["pnl_daily"],
+      "difficulty": "medium",
+      "explanation": "Uses window function to calculate running total of P&L year-to-date"
+    },
+    {
+      "question": "What is my maximum drawdown this year?",
+      "sql": "WITH cumulative AS (\n    SELECT pnl_date,\n        SUM(SUM(total_pnl)) OVER (ORDER BY pnl_date) as cumulative_pnl\n    FROM pnl_daily\n    WHERE pnl_date >= DATE_FORMAT(CURDATE(), '%Y-01-01')\n    GROUP BY pnl_date\n),\npeak_tracking AS (\n    SELECT pnl_date, cumulative_pnl,\n        MAX(cumulative_pnl) OVER (ORDER BY pnl_date) as running_peak\n    FROM cumulative\n)\nSELECT MIN(cumulative_pnl - running_peak) as max_drawdown,\n    MIN((cumulative_pnl - running_peak) / NULLIF(running_peak, 0) * 100) as max_drawdown_pct\nFROM peak_tracking;",
+      "tables_used": ["pnl_daily"],
+      "difficulty": "hard",
+      "explanation": "Tracks running peak and calculates maximum decline from peak"
+    },
+    {
+      "question": "Show recent audit log entries for failed orders",
+      "sql": "SELECT a.created_at, a.trader_id, a.entity_id as order_id, a.action, a.old_value, a.new_value FROM audit_log a WHERE a.entity_type = 'order' AND a.action IN ('REJECTED', 'CANCELLED') AND a.created_at >= DATE_SUB(NOW(), INTERVAL 24 HOUR) ORDER BY a.created_at DESC LIMIT 50;",
+      "tables_used": ["audit_log"],
+      "difficulty": "easy",
+      "explanation": "Filters audit log for order rejection/cancellation events"
+    }
+  ]
+}

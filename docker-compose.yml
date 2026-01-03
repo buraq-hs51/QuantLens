@@ -1,0 +1,339 @@
+# =============================================================================
+# InHouse-NL2SQL Docker Compose Configuration
+# =============================================================================
+# Production-ready multi-service deployment
+# Supports both CPU and GPU configurations
+# =============================================================================
+
+version: '3.8'
+
+# =============================================================================
+# Named Volumes
+# =============================================================================
+volumes:
+  model_cache:
+    driver: local
+  vector_store:
+    driver: local
+  postgres_data:
+    driver: local
+  redis_data:
+    driver: local
+  ollama_data:
+    driver: local
+
+# =============================================================================
+# Networks
+# =============================================================================
+networks:
+  nl2sql_network:
+    driver: bridge
+    ipam:
+      driver: default
+      config:
+        - subnet: 172.28.0.0/16
+
+# =============================================================================
+# Services
+# =============================================================================
+services:
+  
+  # ---------------------------------------------------------------------------
+  # Ollama LLM Server (In-house LLM)
+  # ---------------------------------------------------------------------------
+  ollama:
+    image: ollama/ollama:latest
+    container_name: nl2sql-ollama
+    restart: unless-stopped
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    environment:
+      - OLLAMA_HOST=0.0.0.0
+    networks:
+      - nl2sql_network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:11434/api/tags"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    deploy:
+      resources:
+        limits:
+          cpus: '4'
+          memory: 16G
+        reservations:
+          cpus: '2'
+          memory: 8G
+
+  # ---------------------------------------------------------------------------
+  # Ollama with GPU (for faster inference)
+  # ---------------------------------------------------------------------------
+  ollama-gpu:
+    image: ollama/ollama:latest
+    container_name: nl2sql-ollama-gpu
+    restart: unless-stopped
+    profiles:
+      - gpu
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    environment:
+      - OLLAMA_HOST=0.0.0.0
+    networks:
+      - nl2sql_network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:11434/api/tags"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+  # ---------------------------------------------------------------------------
+  # NL2SQL API Server (CPU)
+  # ---------------------------------------------------------------------------
+  nl2sql-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: runtime
+    image: nl2sql:latest
+    container_name: nl2sql-api
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      - ENVIRONMENT=production
+      - LOG_LEVEL=INFO
+      - SERVER_TYPE=llm
+      - LLM_PROVIDER=ollama
+      - LLM_MODEL=llama3.1:8b
+      - LLM_BASE_URL=http://ollama:11434
+      - GENERATE_INSIGHTS=true
+      - MODEL_CACHE_DIR=/app/cache
+      - POSTGRES_HOST=postgres
+      - POSTGRES_PORT=5432
+      - POSTGRES_DB=nl2sql
+      - POSTGRES_USER=${POSTGRES_USER:-nl2sql}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-nl2sql_secret}
+      - REDIS_URL=redis://redis:6379/0
+      - HF_HOME=/app/cache/huggingface
+      - TRANSFORMERS_CACHE=/app/cache/transformers
+    volumes:
+      - model_cache:/app/cache
+      - vector_store:/app/data/vector_store
+      - ./config:/app/config:ro
+      - ./data/schemas:/app/data/schemas:ro
+      - ./data/examples:/app/data/examples:ro
+    networks:
+      - nl2sql_network
+    depends_on:
+      ollama:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    deploy:
+      resources:
+        limits:
+          cpus: '4'
+          memory: 16G
+        reservations:
+          cpus: '2'
+          memory: 8G
+
+  # ---------------------------------------------------------------------------
+  # NL2SQL API Server (GPU)
+  # ---------------------------------------------------------------------------
+  nl2sql-api-gpu:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: gpu-runtime
+    image: nl2sql:gpu
+    container_name: nl2sql-api-gpu
+    restart: unless-stopped
+    profiles:
+      - gpu
+    ports:
+      - "8000:8000"
+    environment:
+      - ENVIRONMENT=production
+      - LOG_LEVEL=INFO
+      - MODEL_CACHE_DIR=/app/cache
+      - POSTGRES_HOST=postgres
+      - POSTGRES_PORT=5432
+      - POSTGRES_DB=nl2sql
+      - POSTGRES_USER=${POSTGRES_USER:-nl2sql}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-nl2sql_secret}
+      - REDIS_URL=redis://redis:6379/0
+      - HF_HOME=/app/cache/huggingface
+      - TRANSFORMERS_CACHE=/app/cache/transformers
+      - CUDA_VISIBLE_DEVICES=0
+    volumes:
+      - model_cache:/app/cache
+      - vector_store:/app/data/vector_store
+      - ./config:/app/config:ro
+      - ./data/schemas:/app/data/schemas:ro
+      - ./data/examples:/app/data/examples:ro
+    networks:
+      - nl2sql_network
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 120s
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+
+  # ---------------------------------------------------------------------------
+  # PostgreSQL Database (for query execution)
+  # ---------------------------------------------------------------------------
+  postgres:
+    image: postgres:15-alpine
+    container_name: nl2sql-postgres
+    restart: unless-stopped
+    ports:
+      - "5432:5432"
+    environment:
+      - POSTGRES_DB=nl2sql
+      - POSTGRES_USER=${POSTGRES_USER:-nl2sql}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-nl2sql_secret}
+      - PGDATA=/var/lib/postgresql/data/pgdata
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./scripts/init_db.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    networks:
+      - nl2sql_network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-nl2sql} -d nl2sql"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    deploy:
+      resources:
+        limits:
+          cpus: '2'
+          memory: 4G
+
+  # ---------------------------------------------------------------------------
+  # Redis (for caching and rate limiting)
+  # ---------------------------------------------------------------------------
+  redis:
+    image: redis:7-alpine
+    container_name: nl2sql-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    command: redis-server --appendonly yes --maxmemory 512mb --maxmemory-policy allkeys-lru
+    volumes:
+      - redis_data:/data
+    networks:
+      - nl2sql_network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          cpus: '1'
+          memory: 1G
+
+  # ---------------------------------------------------------------------------
+  # Nginx Reverse Proxy (optional)
+  # ---------------------------------------------------------------------------
+  nginx:
+    image: nginx:alpine
+    container_name: nl2sql-nginx
+    restart: unless-stopped
+    profiles:
+      - production
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/ssl:/etc/nginx/ssl:ro
+    networks:
+      - nl2sql_network
+    depends_on:
+      - nl2sql-api
+    healthcheck:
+      test: ["CMD", "nginx", "-t"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # ---------------------------------------------------------------------------
+  # Prometheus (monitoring)
+  # ---------------------------------------------------------------------------
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: nl2sql-prometheus
+    restart: unless-stopped
+    profiles:
+      - monitoring
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    networks:
+      - nl2sql_network
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.enable-lifecycle'
+
+  # ---------------------------------------------------------------------------
+  # Grafana (visualization)
+  # ---------------------------------------------------------------------------
+  grafana:
+    image: grafana/grafana:latest
+    container_name: nl2sql-grafana
+    restart: unless-stopped
+    profiles:
+      - monitoring
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_PASSWORD:-admin}
+      - GF_USERS_ALLOW_SIGN_UP=false
+    volumes:
+      - ./monitoring/grafana/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./monitoring/grafana/datasources:/etc/grafana/provisioning/datasources:ro
+    networks:
+      - nl2sql_network
+    depends_on:
+      - prometheus

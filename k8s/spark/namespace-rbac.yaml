@@ -1,0 +1,178 @@
+# =============================================================================
+# Spark Namespace and RBAC Configuration
+# =============================================================================
+# Production-grade security setup for Spark on Kubernetes
+# =============================================================================
+
+---
+# Namespace for Spark workloads
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: spark
+  labels:
+    app.kubernetes.io/name: spark
+    app.kubernetes.io/component: compute
+    environment: production
+
+---
+# Service Account for Spark Driver
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: spark-driver
+  namespace: spark
+  labels:
+    app.kubernetes.io/name: spark
+    app.kubernetes.io/component: driver
+
+---
+# Service Account for Spark Executors
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: spark-executor
+  namespace: spark
+  labels:
+    app.kubernetes.io/name: spark
+    app.kubernetes.io/component: executor
+
+---
+# Role for Spark Driver (can create/manage executor pods)
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: spark-driver-role
+  namespace: spark
+rules:
+  # Pod management for executors
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["create", "get", "list", "watch", "delete", "patch"]
+  # Pod logs for debugging
+  - apiGroups: [""]
+    resources: ["pods/log"]
+    verbs: ["get", "list"]
+  # Services for driver-executor communication
+  - apiGroups: [""]
+    resources: ["services"]
+    verbs: ["create", "get", "list", "delete"]
+  # ConfigMaps for Spark configuration
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    verbs: ["create", "get", "list", "delete", "patch"]
+  # Persistent Volume Claims for checkpointing
+  - apiGroups: [""]
+    resources: ["persistentvolumeclaims"]
+    verbs: ["create", "get", "list", "delete"]
+
+---
+# RoleBinding for Spark Driver
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: spark-driver-binding
+  namespace: spark
+subjects:
+  - kind: ServiceAccount
+    name: spark-driver
+    namespace: spark
+roleRef:
+  kind: Role
+  name: spark-driver-role
+  apiGroup: rbac.authorization.k8s.io
+
+---
+# Role for Spark Executor (minimal permissions)
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: spark-executor-role
+  namespace: spark
+rules:
+  # Read own pod info
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch"]
+  # Read ConfigMaps
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    verbs: ["get", "list"]
+
+---
+# RoleBinding for Spark Executor
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: spark-executor-binding
+  namespace: spark
+subjects:
+  - kind: ServiceAccount
+    name: spark-executor
+    namespace: spark
+roleRef:
+  kind: Role
+  name: spark-executor-role
+  apiGroup: rbac.authorization.k8s.io
+
+---
+# Network Policy - Allow internal Spark communication
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: spark-network-policy
+  namespace: spark
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: spark
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    # Allow all traffic within spark namespace
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: spark
+    # Allow traffic from nl2sql namespace
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: nl2sql
+  egress:
+    # Allow all egress (external data sources, etc.)
+    - {}
+
+---
+# Resource Quota for Spark namespace
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: spark-resource-quota
+  namespace: spark
+spec:
+  hard:
+    requests.cpu: "16"
+    requests.memory: 32Gi
+    limits.cpu: "32"
+    limits.memory: 64Gi
+    pods: "50"
+    persistentvolumeclaims: "10"
+
+---
+# Limit Range for Spark pods
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: spark-limit-range
+  namespace: spark
+spec:
+  limits:
+    - default:
+        cpu: "2"
+        memory: 4Gi
+      defaultRequest:
+        cpu: "500m"
+        memory: 1Gi
+      type: Container

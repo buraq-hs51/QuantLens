@@ -1,0 +1,118 @@
+# NL2SQL Configuration
+
+app:
+  name: "inhouse-nl2sql"
+  version: "1.0.0"
+  debug: false
+  log_level: "INFO"
+
+# LLM Configuration
+llm:
+  model_name: "meta-llama/Llama-3.1-8B-Instruct"
+  max_tokens: 512
+  max_context_length: 8192
+  temperature: 0.1
+  top_p: 0.95
+  
+  # Quantization
+  load_in_4bit: true
+  use_flash_attention: true
+  
+ 
+# RAG Configuration
+rag:
+  embedding_model: "sentence-transformers/all-MiniLM-L6-v2"
+  
+  # Vector store
+  vector_store:
+    type: "faiss"
+    persist_directory: "./data/vector_store"
+    similarity_metric: "cosine"
+  
+  # Retrieval
+  top_k_schemas: 5
+  top_k_examples: 3
+  min_similarity: 0.3
+
+# SQL Configuration
+sql:
+  # Execution
+  executor: "duckdb"
+  timeout: 30
+  max_results: 1000
+  
+  # Validation
+  allow_dangerous_queries: false
+  require_where_for_update: true
+  max_tables_per_query: 10
+  
+  # DuckDB (development)
+  duckdb:
+    database: ":memory:"
+    
+# API Configuration
+api:
+  host: "0.0.0.0"
+  port: 8000
+  workers: 4
+  
+  # CORS
+  cors_origins:
+    - "*"
+  
+  # Rate limiting
+  rate_limit:
+    enabled: true
+    requests_per_minute: 60
+
+# Training Configuration
+training:
+  # Base model
+  model_name: "meta-llama/Llama-3.1-8B-Instruct"
+  
+  # LoRA parameters
+  lora_r: 16
+  lora_alpha: 32
+  lora_dropout: 0.05
+  target_modules:
+    - "q_proj"
+    - "k_proj"
+    - "v_proj"
+    - "o_proj"
+  
+  # Training parameters
+  num_epochs: 3
+  batch_size: 4
+  gradient_accumulation_steps: 4
+  learning_rate: 0.0002
+  weight_decay: 0.01
+  max_seq_length: 2048
+  
+  # Optimization
+  load_in_4bit: true
+  bf16: true
+  gradient_checkpointing: true
+  
+  # Output
+  output_dir: "./outputs"
+
+# Evaluation Configuration
+evaluation:
+  # Metrics
+  metrics:
+    - "exact_match"
+    - "execution_accuracy"
+    - "table_accuracy"
+    - "column_accuracy"
+  
+  # Execution
+  check_execution: true
+  timeout_per_query: 10
+
+# Paths
+paths:
+  data_dir: "./data"
+  schemas_dir: "./data/schemas"
+  examples_dir: "./data/examples"
+  models_dir: "./models"
+  outputs_dir: "./outputs"

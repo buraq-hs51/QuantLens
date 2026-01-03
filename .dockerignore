@@ -1,0 +1,78 @@
+# Git
+.git
+.gitignore
+
+# Python artifacts
+__pycache__
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+*.egg-info
+*.egg
+dist
+build
+eggs
+.eggs
+*.manifest
+*.spec
+
+# Virtual environments
+.env
+.venv
+env/
+venv/
+ENV/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Testing
+.pytest_cache
+.coverage
+htmlcov/
+.tox
+.nox
+*.cover
+test-results.xml
+
+# Jupyter
+.ipynb_checkpoints
+
+# Documentation
+docs/
+*.md
+!README.md
+
+# Large files
+*.bin
+*.safetensors
+*.gguf
+*.onnx
+models/
+cache/
+
+# Logs
+*.log
+logs/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Docker (don't include in context)
+Dockerfile*
+docker-compose*
+.docker/
+
+# CI/CD
+.github/
+.gitlab-ci.yml
+.travis.yml
+
+# Dev config
+Makefile
+.pre-commit-config.yaml

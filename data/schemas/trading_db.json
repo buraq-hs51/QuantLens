@@ -1,0 +1,56 @@
+{
+  "database": "trading_db",
+  "description": "Financial trading database for quantitative analysis",
+  "tables": [
+    {
+      "name": "trades",
+      "description": "Records of all executed trades including price, quantity, and timing",
+      "ddl": "CREATE TABLE trades (\n    trade_id VARCHAR(36) PRIMARY KEY,\n    symbol VARCHAR(10) NOT NULL,\n    side ENUM('BUY', 'SELL') NOT NULL,\n    price DECIMAL(18, 8) NOT NULL,\n    quantity DECIMAL(18, 8) NOT NULL,\n    notional DECIMAL(18, 8) GENERATED ALWAYS AS (price * quantity) STORED,\n    trade_timestamp TIMESTAMP NOT NULL,\n    settlement_date DATE,\n    trader_id VARCHAR(36) NOT NULL,\n    account_id VARCHAR(36) NOT NULL,\n    exchange VARCHAR(20),\n    order_type ENUM('MARKET', 'LIMIT', 'STOP', 'STOP_LIMIT') NOT NULL,\n    execution_venue VARCHAR(50),\n    commission DECIMAL(18, 8) DEFAULT 0,\n    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,\n    INDEX idx_symbol (symbol),\n    INDEX idx_timestamp (trade_timestamp),\n    INDEX idx_trader (trader_id)\n);"
+    },
+    {
+      "name": "orders",
+      "description": "Order book containing all placed orders and their status",
+      "ddl": "CREATE TABLE orders (\n    order_id VARCHAR(36) PRIMARY KEY,\n    symbol VARCHAR(10) NOT NULL,\n    side ENUM('BUY', 'SELL') NOT NULL,\n    order_type ENUM('MARKET', 'LIMIT', 'STOP', 'STOP_LIMIT') NOT NULL,\n    limit_price DECIMAL(18, 8),\n    stop_price DECIMAL(18, 8),\n    quantity DECIMAL(18, 8) NOT NULL,\n    filled_quantity DECIMAL(18, 8) DEFAULT 0,\n    remaining_quantity DECIMAL(18, 8) GENERATED ALWAYS AS (quantity - filled_quantity) STORED,\n    status ENUM('PENDING', 'OPEN', 'PARTIALLY_FILLED', 'FILLED', 'CANCELLED', 'REJECTED') NOT NULL,\n    time_in_force ENUM('DAY', 'GTC', 'IOC', 'FOK') DEFAULT 'DAY',\n    trader_id VARCHAR(36) NOT NULL,\n    account_id VARCHAR(36) NOT NULL,\n    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,\n    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,\n    INDEX idx_symbol (symbol),\n    INDEX idx_status (status),\n    INDEX idx_trader (trader_id)\n);"
+    },
+    {
+      "name": "positions",
+      "description": "Current portfolio positions with P&L calculations",
+      "ddl": "CREATE TABLE positions (\n    position_id VARCHAR(36) PRIMARY KEY,\n    account_id VARCHAR(36) NOT NULL,\n    symbol VARCHAR(10) NOT NULL,\n    quantity DECIMAL(18, 8) NOT NULL,\n    average_entry_price DECIMAL(18, 8) NOT NULL,\n    current_price DECIMAL(18, 8),\n    unrealized_pnl DECIMAL(18, 8) GENERATED ALWAYS AS ((current_price - average_entry_price) * quantity) STORED,\n    realized_pnl DECIMAL(18, 8) DEFAULT 0,\n    market_value DECIMAL(18, 8) GENERATED ALWAYS AS (current_price * quantity) STORED,\n    cost_basis DECIMAL(18, 8) GENERATED ALWAYS AS (average_entry_price * quantity) STORED,\n    last_trade_date DATE,\n    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,\n    UNIQUE KEY uk_account_symbol (account_id, symbol),\n    INDEX idx_symbol (symbol)\n);"
+    },
+    {
+      "name": "market_data",
+      "description": "Real-time and historical market data including OHLCV",
+      "ddl": "CREATE TABLE market_data (\n    id BIGINT AUTO_INCREMENT PRIMARY KEY,\n    symbol VARCHAR(10) NOT NULL,\n    timestamp TIMESTAMP NOT NULL,\n    open DECIMAL(18, 8) NOT NULL,\n    high DECIMAL(18, 8) NOT NULL,\n    low DECIMAL(18, 8) NOT NULL,\n    close DECIMAL(18, 8) NOT NULL,\n    volume DECIMAL(18, 8) NOT NULL,\n    vwap DECIMAL(18, 8),\n    num_trades INT,\n    interval_type ENUM('1m', '5m', '15m', '1h', '4h', '1d', '1w') NOT NULL,\n    source VARCHAR(50),\n    UNIQUE KEY uk_symbol_timestamp_interval (symbol, timestamp, interval_type),\n    INDEX idx_symbol (symbol),\n    INDEX idx_timestamp (timestamp)\n);"
+    },
+    {
+      "name": "instruments",
+      "description": "Reference data for tradable financial instruments",
+      "ddl": "CREATE TABLE instruments (\n    symbol VARCHAR(10) PRIMARY KEY,\n    name VARCHAR(255) NOT NULL,\n    instrument_type ENUM('STOCK', 'ETF', 'OPTION', 'FUTURE', 'CRYPTO', 'FOREX') NOT NULL,\n    exchange VARCHAR(20),\n    currency VARCHAR(3) DEFAULT 'USD',\n    sector VARCHAR(100),\n    industry VARCHAR(100),\n    market_cap DECIMAL(20, 2),\n    lot_size DECIMAL(18, 8) DEFAULT 1,\n    tick_size DECIMAL(18, 8),\n    trading_hours VARCHAR(100),\n    is_active BOOLEAN DEFAULT TRUE,\n    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,\n    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP\n);"
+    },
+    {
+      "name": "accounts",
+      "description": "Trading accounts with balance and margin information",
+      "ddl": "CREATE TABLE accounts (\n    account_id VARCHAR(36) PRIMARY KEY,\n    account_name VARCHAR(100) NOT NULL,\n    account_type ENUM('CASH', 'MARGIN', 'IRA', 'INSTITUTIONAL') NOT NULL,\n    currency VARCHAR(3) DEFAULT 'USD',\n    cash_balance DECIMAL(18, 8) DEFAULT 0,\n    buying_power DECIMAL(18, 8) DEFAULT 0,\n    margin_used DECIMAL(18, 8) DEFAULT 0,\n    margin_available DECIMAL(18, 8) DEFAULT 0,\n    total_equity DECIMAL(18, 8) DEFAULT 0,\n    day_trading_buying_power DECIMAL(18, 8),\n    risk_limit DECIMAL(18, 8),\n    status ENUM('ACTIVE', 'SUSPENDED', 'CLOSED') DEFAULT 'ACTIVE',\n    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,\n    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP\n);"
+    },
+    {
+      "name": "traders",
+      "description": "Trader profiles and permissions",
+      "ddl": "CREATE TABLE traders (\n    trader_id VARCHAR(36) PRIMARY KEY,\n    username VARCHAR(50) UNIQUE NOT NULL,\n    email VARCHAR(255) UNIQUE NOT NULL,\n    full_name VARCHAR(255),\n    role ENUM('TRADER', 'ANALYST', 'PORTFOLIO_MANAGER', 'RISK_MANAGER', 'ADMIN') NOT NULL,\n    desk VARCHAR(50),\n    trading_limit DECIMAL(18, 8),\n    is_active BOOLEAN DEFAULT TRUE,\n    last_login TIMESTAMP,\n    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP\n);"
+    },
+    {
+      "name": "risk_metrics",
+      "description": "Portfolio and position risk metrics including VaR and Greeks",
+      "ddl": "CREATE TABLE risk_metrics (\n    id BIGINT AUTO_INCREMENT PRIMARY KEY,\n    account_id VARCHAR(36) NOT NULL,\n    symbol VARCHAR(10),\n    metric_date DATE NOT NULL,\n    var_95 DECIMAL(18, 8) COMMENT 'Value at Risk 95%',\n    var_99 DECIMAL(18, 8) COMMENT 'Value at Risk 99%',\n    cvar_95 DECIMAL(18, 8) COMMENT 'Conditional VaR 95%',\n    beta DECIMAL(10, 6),\n    sharpe_ratio DECIMAL(10, 6),\n    sortino_ratio DECIMAL(10, 6),\n    max_drawdown DECIMAL(10, 6),\n    volatility DECIMAL(10, 6),\n    delta DECIMAL(18, 8),\n    gamma DECIMAL(18, 8),\n    theta DECIMAL(18, 8),\n    vega DECIMAL(18, 8),\n    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,\n    UNIQUE KEY uk_account_symbol_date (account_id, symbol, metric_date),\n    INDEX idx_date (metric_date)\n);"
+    },
+    {
+      "name": "pnl_daily",
+      "description": "Daily profit and loss by account and symbol",
+      "ddl": "CREATE TABLE pnl_daily (\n    id BIGINT AUTO_INCREMENT PRIMARY KEY,\n    account_id VARCHAR(36) NOT NULL,\n    symbol VARCHAR(10),\n    pnl_date DATE NOT NULL,\n    realized_pnl DECIMAL(18, 8) DEFAULT 0,\n    unrealized_pnl DECIMAL(18, 8) DEFAULT 0,\n    total_pnl DECIMAL(18, 8) GENERATED ALWAYS AS (realized_pnl + unrealized_pnl) STORED,\n    commission DECIMAL(18, 8) DEFAULT 0,\n    net_pnl DECIMAL(18, 8) GENERATED ALWAYS AS (realized_pnl + unrealized_pnl - commission) STORED,\n    trade_count INT DEFAULT 0,\n    volume DECIMAL(18, 8) DEFAULT 0,\n    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,\n    UNIQUE KEY uk_account_symbol_date (account_id, symbol, pnl_date),\n    INDEX idx_date (pnl_date)\n);"
+    },
+    {
+      "name": "audit_log",
+      "description": "Audit trail for all trading activities",
+      "ddl": "CREATE TABLE audit_log (\n    id BIGINT AUTO_INCREMENT PRIMARY KEY,\n    event_type VARCHAR(50) NOT NULL,\n    entity_type VARCHAR(50) NOT NULL,\n    entity_id VARCHAR(36) NOT NULL,\n    trader_id VARCHAR(36),\n    action VARCHAR(20) NOT NULL,\n    old_value JSON,\n    new_value JSON,\n    ip_address VARCHAR(45),\n    user_agent VARCHAR(255),\n    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,\n    INDEX idx_entity (entity_type, entity_id),\n    INDEX idx_trader (trader_id),\n    INDEX idx_created (created_at)\n);"
+    }
+  ]
+}

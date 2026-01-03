@@ -1,0 +1,67 @@
+# =============================================================================
+# Custom Spark Docker Image for NL2SQL
+# =============================================================================
+# Extends Bitnami Spark with Python dependencies for NL2SQL integration
+# =============================================================================
+
+FROM bitnami/spark:3.5.0
+
+# Switch to root for installations
+USER root
+
+# Install additional Python packages for NL2SQL integration
+RUN pip install --no-cache-dir \
+    pandas>=2.0.0 \
+    numpy>=1.24.0 \
+    pyarrow>=14.0.0 \
+    sqlparse>=0.4.4 \
+    pyyaml>=6.0 \
+    requests>=2.31.0
+
+# Install JDBC drivers for various databases
+RUN mkdir -p /opt/bitnami/spark/jars && \
+    cd /opt/bitnami/spark/jars && \
+    # PostgreSQL JDBC driver
+    curl -LO https://jdbc.postgresql.org/download/postgresql-42.7.1.jar && \
+    # MySQL JDBC driver
+    curl -LO https://repo1.maven.org/maven2/com/mysql/mysql-connector-j/8.2.0/mysql-connector-j-8.2.0.jar
+
+# Create directories for NL2SQL
+RUN mkdir -p /opt/nl2sql/data /opt/nl2sql/logs /opt/nl2sql/checkpoints
+
+# Copy sample data schemas (will be overwritten by volume mounts in production)
+COPY data/schemas/ /opt/nl2sql/data/schemas/
+
+# Set environment variables
+ENV SPARK_HOME=/opt/bitnami/spark
+ENV PYSPARK_PYTHON=python3
+ENV PYSPARK_DRIVER_PYTHON=python3
+
+# Add custom Spark defaults
+COPY <<EOF /opt/bitnami/spark/conf/spark-defaults.conf
+spark.sql.adaptive.enabled true
+spark.sql.adaptive.coalescePartitions.enabled true
+spark.serializer org.apache.spark.serializer.KryoSerializer
+spark.kryoserializer.buffer.max 256m
+spark.sql.shuffle.partitions 200
+spark.default.parallelism 100
+spark.network.timeout 600s
+spark.executor.heartbeatInterval 60s
+spark.dynamicAllocation.enabled true
+spark.dynamicAllocation.minExecutors 1
+spark.dynamicAllocation.maxExecutors 10
+spark.eventLog.enabled true
+spark.eventLog.dir /tmp/spark-events
+spark.history.fs.logDirectory /tmp/spark-events
+EOF
+
+# Create spark-events directory
+RUN mkdir -p /tmp/spark-events && chmod 777 /tmp/spark-events
+
+# Switch back to non-root user
+USER 1001
+
+# Labels
+LABEL maintainer="NL2SQL Team"
+LABEL version="1.0.0"
+LABEL description="Spark image optimized for NL2SQL workloads"

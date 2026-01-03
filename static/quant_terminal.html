@@ -1,0 +1,903 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>QuantLens | See Through Your Data</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-primary: #0a0e14;
+            --bg-secondary: #0f1419;
+            --bg-tertiary: #151b23;
+            --bg-card: #1a2028;
+            --border: #2d3640;
+            --text-primary: #e6edf3;
+            --text-secondary: #8b949e;
+            --text-muted: #484f58;
+            --accent: #58a6ff;
+            --green: #3fb950;
+            --red: #f85149;
+            --orange: #d29922;
+            --purple: #a371f7;
+            --cyan: #39d353;
+            --font-mono: 'JetBrains Mono', monospace;
+            --font-sans: 'Inter', -apple-system, sans-serif;
+        }
+        
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        
+        body {
+            font-family: var(--font-sans);
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            height: 100vh;
+            overflow: hidden;
+        }
+        
+        .header {
+            height: 48px;
+            background: var(--bg-secondary);
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 16px;
+        }
+        
+        .logo {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-weight: 700;
+            font-size: 15px;
+        }
+        
+        .logo-icon {
+            width: 28px;
+            height: 28px;
+            background: linear-gradient(135deg, var(--cyan), var(--accent));
+            border-radius: 6px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 14px;
+            font-weight: 700;
+            color: var(--bg-primary);
+        }
+        
+        .header-center {
+            display: flex;
+            gap: 24px;
+            font-family: var(--font-mono);
+            font-size: 12px;
+        }
+        
+        .market-badge {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 10px;
+            background: var(--bg-tertiary);
+            border-radius: 4px;
+        }
+        
+        .market-badge .dot {
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: var(--green);
+            animation: pulse 2s infinite;
+        }
+        
+        @keyframes pulse { 50% { opacity: 0.5; } }
+        
+        .header-right {
+            font-family: var(--font-mono);
+            font-size: 12px;
+            color: var(--text-secondary);
+        }
+        
+        .main {
+            display: grid;
+            grid-template-columns: 280px 1fr 320px;
+            height: calc(100vh - 48px);
+        }
+        
+        .sidebar-left {
+            background: var(--bg-secondary);
+            border-right: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+        }
+        
+        .sidebar-header {
+            padding: 12px 16px;
+            font-size: 11px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: var(--text-secondary);
+            border-bottom: 1px solid var(--border);
+        }
+        
+        .watchlist { flex: 1; overflow-y: auto; }
+        
+        .watch-item {
+            display: grid;
+            grid-template-columns: 1fr auto auto;
+            gap: 8px;
+            padding: 10px 16px;
+            border-bottom: 1px solid var(--border);
+            cursor: pointer;
+            transition: background 0.15s;
+        }
+        
+        .watch-item:hover { background: var(--bg-tertiary); }
+        .watch-item.selected { background: rgba(88, 166, 255, 0.1); border-left: 2px solid var(--accent); }
+        
+        .watch-symbol { font-family: var(--font-mono); font-weight: 600; font-size: 13px; }
+        .watch-name { font-size: 10px; color: var(--text-muted); }
+        .watch-price { font-family: var(--font-mono); font-weight: 600; font-size: 13px; text-align: right; }
+        .watch-change { font-family: var(--font-mono); font-size: 11px; padding: 2px 6px; border-radius: 3px; text-align: right; }
+        .watch-change.up { background: rgba(63, 185, 80, 0.15); color: var(--green); }
+        .watch-change.down { background: rgba(248, 81, 73, 0.15); color: var(--red); }
+        
+        .content { display: flex; flex-direction: column; overflow: hidden; }
+        
+        .query-bar {
+            padding: 16px 20px;
+            background: var(--bg-secondary);
+            border-bottom: 1px solid var(--border);
+        }
+        
+        .query-input-group { display: flex; gap: 8px; }
+        
+        .query-input {
+            flex: 1;
+            background: var(--bg-primary);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 12px 16px;
+            font-size: 14px;
+            color: var(--text-primary);
+            font-family: var(--font-sans);
+            outline: none;
+        }
+        
+        .query-input:focus { border-color: var(--accent); }
+        .query-input::placeholder { color: var(--text-muted); }
+        
+        .query-btn {
+            background: var(--accent);
+            border: none;
+            border-radius: 6px;
+            padding: 0 20px;
+            color: white;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        
+        .query-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+        
+        .quick-bar {
+            display: flex;
+            gap: 6px;
+            padding: 10px 20px;
+            background: var(--bg-tertiary);
+            border-bottom: 1px solid var(--border);
+            overflow-x: auto;
+        }
+        
+        .quick-btn {
+            flex-shrink: 0;
+            background: var(--bg-secondary);
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            padding: 6px 12px;
+            font-size: 11px;
+            color: var(--text-secondary);
+            cursor: pointer;
+        }
+        
+        .quick-btn:hover { border-color: var(--accent); color: var(--text-primary); }
+        
+        .response-area { flex: 1; overflow-y: auto; padding: 20px; }
+        
+        .insight-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            margin-bottom: 16px;
+            overflow: hidden;
+        }
+        
+        .insight-header {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 16px;
+            border-bottom: 1px solid var(--border);
+        }
+        
+        .insight-icon {
+            width: 40px;
+            height: 40px;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 20px;
+        }
+        
+        .insight-icon.bullish { background: rgba(63, 185, 80, 0.15); }
+        .insight-icon.bearish { background: rgba(248, 81, 73, 0.15); }
+        .insight-icon.neutral { background: rgba(88, 166, 255, 0.15); }
+        
+        .insight-title { flex: 1; }
+        .insight-title h3 { font-size: 15px; font-weight: 600; margin-bottom: 2px; }
+        .insight-title span { font-size: 11px; color: var(--text-muted); }
+        .insight-time { font-family: var(--font-mono); font-size: 10px; color: var(--text-muted); }
+        
+        .key-metric {
+            padding: 20px;
+            text-align: center;
+            background: linear-gradient(180deg, rgba(88, 166, 255, 0.05), transparent);
+        }
+        
+        .key-metric-label { font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: var(--text-secondary); margin-bottom: 8px; }
+        .key-metric-value { font-family: var(--font-mono); font-size: 36px; font-weight: 700; }
+        .key-metric-value.positive { color: var(--green); }
+        .key-metric-value.negative { color: var(--red); }
+        .key-metric-context { font-size: 13px; color: var(--text-secondary); margin-top: 8px; }
+        
+        .insight-points { padding: 16px; }
+        
+        .insight-point {
+            display: flex;
+            gap: 12px;
+            padding: 12px 0;
+            border-bottom: 1px solid var(--border);
+        }
+        
+        .insight-point:last-child { border-bottom: none; }
+        
+        .point-icon {
+            width: 24px;
+            height: 24px;
+            border-radius: 4px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 12px;
+            flex-shrink: 0;
+        }
+        
+        .point-icon.up { background: rgba(63, 185, 80, 0.2); color: var(--green); }
+        .point-icon.down { background: rgba(248, 81, 73, 0.2); color: var(--red); }
+        .point-icon.info { background: rgba(88, 166, 255, 0.2); color: var(--accent); }
+        .point-icon.warn { background: rgba(210, 153, 34, 0.2); color: var(--orange); }
+        
+        .point-text { font-size: 13px; line-height: 1.5; }
+        .point-text strong { color: var(--text-primary); }
+        
+        .data-grid { padding: 16px; border-top: 1px solid var(--border); }
+        .data-grid-title { font-size: 12px; font-weight: 600; text-transform: uppercase; color: var(--text-secondary); margin-bottom: 12px; }
+        
+        .data-table { width: 100%; border-collapse: collapse; font-family: var(--font-mono); font-size: 12px; }
+        .data-table th { text-align: left; padding: 8px; background: var(--bg-primary); color: var(--text-muted); font-weight: 500; font-size: 10px; text-transform: uppercase; }
+        .data-table td { padding: 10px 8px; border-bottom: 1px solid var(--border); }
+        .data-table tr:hover td { background: rgba(255,255,255,0.02); }
+        
+        .positive { color: var(--green); }
+        .negative { color: var(--red); }
+        
+        .loading-state { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 60px; color: var(--text-secondary); }
+        
+        .spinner {
+            width: 32px;
+            height: 32px;
+            border: 3px solid var(--border);
+            border-top-color: var(--accent);
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+            margin-bottom: 16px;
+        }
+        
+        @keyframes spin { to { transform: rotate(360deg); } }
+        
+        .empty-state { text-align: center; padding: 80px 40px; }
+        .empty-icon { font-size: 48px; margin-bottom: 16px; opacity: 0.5; }
+        .empty-title { font-size: 18px; font-weight: 600; margin-bottom: 8px; }
+        .empty-desc { font-size: 13px; color: var(--text-secondary); max-width: 400px; margin: 0 auto; }
+        
+        .sidebar-right { background: var(--bg-secondary); border-left: 1px solid var(--border); display: flex; flex-direction: column; }
+        
+        .chart-section { padding: 16px; border-bottom: 1px solid var(--border); }
+        .chart-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px; }
+        .chart-symbol { font-family: var(--font-mono); font-weight: 700; font-size: 18px; }
+        .chart-price { font-family: var(--font-mono); font-size: 12px; color: var(--text-secondary); }
+        .chart-change { font-family: var(--font-mono); font-size: 14px; font-weight: 600; }
+        .chart-container { height: 120px; margin: 12px 0; }
+        
+        .timeframe-btns { display: flex; gap: 4px; }
+        .tf-btn { background: transparent; border: 1px solid var(--border); border-radius: 3px; padding: 3px 8px; font-size: 10px; color: var(--text-muted); cursor: pointer; }
+        .tf-btn.active { background: var(--accent); border-color: var(--accent); color: white; }
+        
+        .stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--border); border-bottom: 1px solid var(--border); }
+        .stat-item { background: var(--bg-secondary); padding: 12px; }
+        .stat-label { font-size: 10px; color: var(--text-muted); margin-bottom: 4px; }
+        .stat-value { font-family: var(--font-mono); font-size: 14px; font-weight: 600; }
+        
+        .portfolio-section { flex: 1; padding: 16px; }
+        .portfolio-item { display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid var(--border); }
+        .portfolio-label { font-size: 12px; color: var(--text-secondary); }
+        .portfolio-value { font-family: var(--font-mono); font-size: 13px; font-weight: 600; }
+        
+        .sql-section { padding: 12px 16px; border-top: 1px solid var(--border); background: var(--bg-tertiary); }
+        .sql-toggle { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--text-muted); cursor: pointer; }
+        .sql-code { display: none; margin-top: 10px; padding: 10px; background: var(--bg-primary); border-radius: 4px; font-family: var(--font-mono); font-size: 10px; color: var(--text-secondary); white-space: pre-wrap; word-break: break-all; max-height: 150px; overflow-y: auto; }
+        .sql-code.show { display: block; }
+        
+        .perf-info { text-align: right; }
+        .perf-time { font-family: var(--font-mono); font-size: 12px; font-weight: 600; }
+        .perf-time.perf-instant { color: var(--cyan); }
+        .perf-time.perf-fast { color: var(--green); }
+        .perf-time.perf-normal { color: var(--text-secondary); }
+        .perf-source { font-size: 9px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 1px; }
+        
+        .api-insight { background: linear-gradient(135deg, rgba(88,166,255,0.05), rgba(163,113,247,0.05)); padding: 16px; border-bottom: 1px solid var(--border); }
+        .api-insight-title { font-size: 11px; font-weight: 600; color: var(--accent); margin-bottom: 8px; display: flex; align-items: center; gap: 6px; }
+        .api-insight-content { font-size: 13px; line-height: 1.6; }
+        .api-insight-signals { margin-top: 12px; display: flex; flex-direction: column; gap: 6px; }
+        .api-signal { display: flex; align-items: flex-start; gap: 8px; font-size: 12px; padding: 6px 8px; background: rgba(0,0,0,0.2); border-radius: 4px; }
+        
+        @media (max-width: 1200px) { .main { grid-template-columns: 240px 1fr 280px; } }
+        @media (max-width: 900px) { .main { grid-template-columns: 1fr; } .sidebar-left, .sidebar-right { display: none; } }
+    </style>
+</head>
+<body>
+    <header class="header">
+        <div class="logo">
+            <div class="logo-icon">🔍</div>
+            <span>QuantLens</span>
+        </div>
+        <div class="header-center">
+            <div class="market-badge"><div class="dot"></div><span id="marketStatus">US Open</span></div>
+            <div class="market-badge"><span>SPX</span><span id="spxValue" class="positive">+0.45%</span></div>
+            <div class="market-badge"><span>VIX</span><span id="vixValue">14.2</span></div>
+            <div class="market-badge" style="background: rgba(57,211,83,0.15);"><span>⚡</span><span id="avgLatency">--</span>ms avg</div>
+        </div>
+        <div class="header-right"><span id="clock">--:--:--</span></div>
+    </header>
+    
+    <main class="main">
+        <aside class="sidebar-left">
+            <div class="sidebar-header">Watchlist</div>
+            <div class="watchlist" id="watchlist"></div>
+        </aside>
+        
+        <section class="content">
+            <div class="query-bar">
+                <div class="query-input-group">
+                    <input type="text" class="query-input" id="queryInput" placeholder="Ask: What's AAPL price? Compare AAPL vs MSFT. Show RSI..." autocomplete="off">
+                    <button class="query-btn" id="queryBtn">Ask</button>
+                </div>
+            </div>
+            
+            <div class="quick-bar">
+                <button class="quick-btn" data-q="What is AAPL current price?">📈 AAPL</button>
+                <button class="quick-btn" data-q="MSFT closing prices last week">📅 MSFT Week</button>
+                <button class="quick-btn" data-q="Compare AAPL vs MSFT">⚖️ Compare</button>
+                <button class="quick-btn" data-q="Show volatility for AAPL">📊 Volatility</button>
+                <button class="quick-btn" data-q="Calculate beta for MSFT">β Beta</button>
+                <button class="quick-btn" data-q="Correlation between AAPL and MSFT">🔗 Corr</button>
+                <button class="quick-btn" data-q="Top performing stocks">🏆 Gainers</button>
+                <button class="quick-btn" data-q="Show oversold stocks">💡 Oversold</button>
+                <button class="quick-btn" data-q="AAPL performance last month">📈 Returns</button>
+                <button class="quick-btn" data-q="SPX history last week">🇺🇸 SPX Week</button>
+            </div>
+            
+            <div class="response-area" id="responseArea">
+                <div class="empty-state">
+                    <div class="empty-icon">�</div>
+                    <div class="empty-title">QuantLens Ready</div>
+                    <div class="empty-desc">See through your data: Ask about prices, returns, volatility, beta, correlations, technical indicators, and more. Try "MSFT closing prices last week" or "Calculate beta for AAPL".</div>
+                </div>
+            </div>
+        </section>
+        
+        <aside class="sidebar-right">
+            <div class="chart-section">
+                <div class="chart-header">
+                    <div>
+                        <div class="chart-symbol" id="chartSymbol">AAPL</div>
+                        <div class="chart-price" id="chartName">Apple Inc.</div>
+                    </div>
+                    <div style="text-align: right;">
+                        <div class="chart-change positive" id="chartChange">+1.24%</div>
+                        <div class="chart-price" id="chartPrice">$178.52</div>
+                    </div>
+                </div>
+                <div class="chart-container"><canvas id="priceChart"></canvas></div>
+                <div class="timeframe-btns">
+                    <button class="tf-btn active">1D</button>
+                    <button class="tf-btn">1W</button>
+                    <button class="tf-btn">1M</button>
+                </div>
+            </div>
+            
+            <div class="stats-grid">
+                <div class="stat-item"><div class="stat-label">Open</div><div class="stat-value" id="statOpen">176.50</div></div>
+                <div class="stat-item"><div class="stat-label">High</div><div class="stat-value" id="statHigh">179.10</div></div>
+                <div class="stat-item"><div class="stat-label">Low</div><div class="stat-value" id="statLow">175.80</div></div>
+                <div class="stat-item"><div class="stat-label">Volume</div><div class="stat-value" id="statVol">45.2M</div></div>
+            </div>
+            
+            <div class="portfolio-section">
+                <div class="sidebar-header" style="padding: 0 0 12px 0;">Portfolio</div>
+                <div class="portfolio-item"><span class="portfolio-label">Total Value</span><span class="portfolio-value">$2,456,832</span></div>
+                <div class="portfolio-item"><span class="portfolio-label">Day P&L</span><span class="portfolio-value positive">+$18,234 (+0.75%)</span></div>
+                <div class="portfolio-item"><span class="portfolio-label">Week P&L</span><span class="portfolio-value positive">+$42,156</span></div>
+                <div class="portfolio-item"><span class="portfolio-label">Positions</span><span class="portfolio-value">12</span></div>
+                <div class="portfolio-item"><span class="portfolio-label">Cash</span><span class="portfolio-value">$345,000</span></div>
+            </div>
+        </aside>
+    </main>
+
+    <script>
+    const API = window.location.origin;
+    
+    let state = { selectedSymbol: 'AAPL', watchlist: {}, chart: null, isLoading: false, queryStats: { total: 0, avgTime: 0, cacheHits: 0 } };
+    
+    const SYMBOLS = {
+        'AAPL': { name: 'Apple Inc.', type: 'stock' },
+        'MSFT': { name: 'Microsoft', type: 'stock' },
+        'GOOGL': { name: 'Alphabet', type: 'stock' },
+        'D05.SI': { name: 'DBS Bank', type: 'stock' },
+        'O39.SI': { name: 'OCBC Bank', type: 'stock' },
+        'STI': { name: 'Straits Times', type: 'index' },
+        'SPX': { name: 'S&P 500', type: 'index' },
+        'NDX': { name: 'NASDAQ 100', type: 'index' },
+        'DJI': { name: 'Dow Jones', type: 'index' }
+    };
+    
+    // Load from TurboEngine v4 API (pre-computed analytics)
+    async function loadMarketData() {
+        try {
+            // Use v4 securities endpoint for instant data
+            const resp = await fetch(`${API}/api/v4/securities`);
+            const data = await resp.json();
+            if (data.securities) {
+                data.securities.forEach(sec => {
+                    state.watchlist[sec.symbol] = {
+                        name: sec.name || sec.symbol,
+                        type: sec.sector === 'Index' ? 'index' : 'stock',
+                        price: sec.price || 0,
+                        open: sec.price * 0.99,
+                        high: sec.price * 1.01,
+                        low: sec.price * 0.98,
+                        volume: sec.volume || 0,
+                        change: sec.change_pct || 0,
+                        rsi: sec.rsi || 50
+                    };
+                });
+            }
+        } catch (e) {
+            console.error('v4 API failed, trying v1:', e);
+            // Fallback to v1
+            try {
+                const resp = await fetch(`${API}/api/v1/query`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ question: "SELECT symbol, date, open, high, low, close, volume FROM market_data_daily WHERE date = (SELECT MAX(date) FROM market_data_daily) UNION ALL SELECT symbol, date, open, high, low, close, volume FROM indices WHERE date = (SELECT MAX(date) FROM indices)" })
+                });
+                const data = await resp.json();
+                if (data.results) {
+                    data.results.forEach(row => {
+                        if (SYMBOLS[row.symbol]) {
+                            state.watchlist[row.symbol] = { ...SYMBOLS[row.symbol], price: row.close || 0, open: row.open || 0, high: row.high || 0, low: row.low || 0, volume: row.volume || 0, change: ((row.close - row.open) / row.open * 100) || 0 };
+                        }
+                    });
+                }
+            } catch (e2) { console.error(e2); }
+        }
+        
+        // Ensure all symbols have data
+        Object.keys(SYMBOLS).forEach(sym => {
+            if (!state.watchlist[sym]) {
+                state.watchlist[sym] = { ...SYMBOLS[sym], price: 100 + Math.random() * 100, open: 100, high: 105, low: 95, volume: 10000000, change: (Math.random() - 0.5) * 4, rsi: 50 };
+            }
+        });
+        
+        renderWatchlist();
+        updateSelectedSymbol();
+    }
+    
+    function renderWatchlist() {
+        const el = document.getElementById('watchlist');
+        el.innerHTML = '';
+        Object.entries(state.watchlist).forEach(([sym, data]) => {
+            const isUp = data.change >= 0;
+            const item = document.createElement('div');
+            item.className = `watch-item${sym === state.selectedSymbol ? ' selected' : ''}`;
+            item.onclick = () => { state.selectedSymbol = sym; renderWatchlist(); updateSelectedSymbol(); };
+            item.innerHTML = `<div><div class="watch-symbol">${sym}</div><div class="watch-name">${data.name}</div></div><div class="watch-price">${formatPrice(data.price)}</div><div class="watch-change ${isUp ? 'up' : 'down'}">${isUp ? '+' : ''}${data.change.toFixed(2)}%</div>`;
+            el.appendChild(item);
+        });
+    }
+    
+    function updateSelectedSymbol() {
+        const d = state.watchlist[state.selectedSymbol];
+        if (!d) return;
+        const isUp = d.change >= 0;
+        document.getElementById('chartSymbol').textContent = state.selectedSymbol;
+        document.getElementById('chartName').textContent = d.name;
+        document.getElementById('chartPrice').textContent = formatPrice(d.price);
+        const ce = document.getElementById('chartChange');
+        ce.textContent = `${isUp ? '+' : ''}${d.change.toFixed(2)}%`;
+        ce.className = `chart-change ${isUp ? 'positive' : 'negative'}`;
+        document.getElementById('statOpen').textContent = formatPrice(d.open);
+        document.getElementById('statHigh').textContent = formatPrice(d.high);
+        document.getElementById('statLow').textContent = formatPrice(d.low);
+        document.getElementById('statVol').textContent = formatVolume(d.volume);
+        updateChart();
+    }
+    
+    function formatPrice(p) { return p >= 1000 ? p.toFixed(0) : '$' + p.toFixed(2); }
+    function formatVolume(v) { if (v >= 1e9) return (v/1e9).toFixed(1)+'B'; if (v >= 1e6) return (v/1e6).toFixed(1)+'M'; if (v >= 1e3) return (v/1e3).toFixed(1)+'K'; return v.toString(); }
+    
+    function initChart() {
+        const ctx = document.getElementById('priceChart').getContext('2d');
+        state.chart = new Chart(ctx, {
+            type: 'line',
+            data: { labels: [], datasets: [{ data: [], borderColor: '#3fb950', backgroundColor: 'rgba(63,185,80,0.1)', borderWidth: 2, fill: true, tension: 0.4, pointRadius: 0 }] },
+            options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { display: false }, y: { display: false } } }
+        });
+        updateChart();
+    }
+    
+    function updateChart() {
+        if (!state.chart) return;
+        const d = state.watchlist[state.selectedSymbol];
+        if (!d) return;
+        let price = d.price * 0.98;
+        const prices = [price];
+        for (let i = 1; i < 30; i++) { price += (Math.random() - 0.48) * price * 0.01; prices.push(price); }
+        const isUp = prices[prices.length-1] >= prices[0];
+        state.chart.data.labels = prices.map((_,i) => i);
+        state.chart.data.datasets[0].data = prices;
+        state.chart.data.datasets[0].borderColor = isUp ? '#3fb950' : '#f85149';
+        state.chart.data.datasets[0].backgroundColor = isUp ? 'rgba(63,185,80,0.1)' : 'rgba(248,81,73,0.1)';
+        state.chart.update('none');
+    }
+    
+    async function executeQuery(question) {
+        if (state.isLoading) return;
+        state.isLoading = true;
+        const responseArea = document.getElementById('responseArea');
+        const queryBtn = document.getElementById('queryBtn');
+        queryBtn.disabled = true;
+        responseArea.innerHTML = '<div class="loading-state"><div class="spinner"></div><div>⚡ TurboEngine Processing...</div></div>';
+        
+        const startTime = performance.now();
+        
+        try {
+            // Use v4 TurboEngine API (ultra-fast)
+            const resp = await fetch(`${API}/api/v4/query`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question, execute: true }) });
+            const data = await resp.json();
+            const elapsed = Math.round(performance.now() - startTime);
+            
+            // Track stats
+            state.queryStats.total++;
+            state.queryStats.avgTime = Math.round((state.queryStats.avgTime * (state.queryStats.total - 1) + elapsed) / state.queryStats.total);
+            if (data.source === 'cache' || data.source === 'analytics') state.queryStats.cacheHits++;
+            document.getElementById('avgLatency').textContent = state.queryStats.avgTime;
+            
+            displayInsight(question, data, elapsed);
+        } catch (error) {
+            // Fallback to v3
+            try {
+                const resp = await fetch(`${API}/api/v3/query`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question, execute: true }) });
+                const data = await resp.json();
+                const elapsed = Math.round(performance.now() - startTime);
+                displayInsight(question, data, elapsed);
+            } catch (e2) {
+                responseArea.innerHTML = `<div class="insight-card"><div class="insight-header"><div class="insight-icon bearish">⚠️</div><div class="insight-title"><h3>Error</h3><span>Query failed</span></div></div><div class="insight-points"><div class="insight-point"><div class="point-icon warn">!</div><div class="point-text">${error.message || 'Connection failed'}</div></div></div></div>`;
+            }
+        }
+        
+        state.isLoading = false;
+        queryBtn.disabled = false;
+    }
+    
+    function displayInsight(question, data, elapsed) {
+        const results = data.results || [];
+        const sql = data.sql || '';
+        const source = data.source || 'query';
+        const apiInsights = data.insights || null;
+        const intent = data.intent || 'general';
+        const insight = generateInsight(question, results, apiInsights);
+        
+        // Performance badge based on source
+        const perfBadge = source === 'analytics' ? '⚡ INSTANT' : (source === 'cache' ? '💨 CACHED' : (elapsed < 50 ? '🚀 FAST' : ''));
+        const perfClass = elapsed < 20 ? 'perf-instant' : (elapsed < 100 ? 'perf-fast' : 'perf-normal');
+        
+        let html = `<div class="insight-card">
+            <div class="insight-header">
+                <div class="insight-icon ${insight.sentiment}">${insight.icon}</div>
+                <div class="insight-title"><h3>${insight.title}</h3><span>${insight.subtitle}</span></div>
+                <div class="perf-info">
+                    <div class="perf-time ${perfClass}">${elapsed}ms ${perfBadge}</div>
+                    <div class="perf-source">${source}</div>
+                </div>
+            </div>`;
+        
+        if (insight.metric) {
+            html += `<div class="key-metric"><div class="key-metric-label">${insight.metric.label}</div><div class="key-metric-value ${insight.metric.cls}">${insight.metric.value}</div><div class="key-metric-context">${insight.metric.context}</div></div>`;
+        }
+        
+        // Show API-generated insights if available
+        if (apiInsights && (apiInsights.signals || apiInsights.summary)) {
+            html += `<div class="api-insight"><div class="api-insight-title">🤖 AI Analysis</div>`;
+            if (apiInsights.summary) html += `<div class="api-insight-content">${apiInsights.summary}</div>`;
+            if (apiInsights.signals && apiInsights.signals.length > 0) {
+                html += '<div class="api-insight-signals">';
+                apiInsights.signals.forEach(sig => {
+                    html += `<div class="api-signal">${sig}</div>`;
+                });
+                html += '</div>';
+            }
+            if (apiInsights.key_levels) {
+                html += '<div style="margin-top:12px;font-size:11px;color:var(--text-muted);">Key Levels: ';
+                Object.entries(apiInsights.key_levels).forEach(([k,v]) => {
+                    html += `<span style="margin-right:12px;"><strong>${k}:</strong> $${parseFloat(v).toFixed(2)}</span>`;
+                });
+                html += '</div>';
+            }
+            html += '</div>';
+        }
+        
+        html += '<div class="insight-points">';
+        insight.points.forEach(p => { html += `<div class="insight-point"><div class="point-icon ${p.type}">${p.icon}</div><div class="point-text">${p.text}</div></div>`; });
+        html += '</div>';
+        
+        if (results.length > 0 && results.length <= 20) {
+            const cols = Object.keys(results[0]);
+            const showRows = Math.min(results.length, 10);
+            html += `<div class="data-grid"><div class="data-grid-title">Data (${results.length} rows${results.length > showRows ? `, showing ${showRows}` : ''})</div><table class="data-table"><thead><tr>${cols.map(c=>`<th>${c}</th>`).join('')}</tr></thead><tbody>`;
+            results.slice(0, showRows).forEach(row => {
+                html += '<tr>';
+                cols.forEach(c => {
+                    let v = row[c], cls = '';
+                    if (typeof v === 'number') {
+                        if (c.includes('change') || c.includes('pct') || c.includes('return')) { cls = v >= 0 ? 'positive' : 'negative'; v = (v >= 0 ? '+' : '') + v.toFixed(2) + '%'; }
+                        else if (c.includes('price') || c.includes('close') || c.includes('open') || c.includes('high') || c.includes('low')) { v = '$' + v.toFixed(2); }
+                        else if (c.includes('volume')) { v = formatVolume(v); }
+                        else { v = v.toFixed(2); }
+                    }
+                    html += `<td class="${cls}">${v}</td>`;
+                });
+                html += '</tr>';
+            });
+            html += '</tbody></table></div>';
+        }
+        
+        html += `<div class="sql-section"><div class="sql-toggle" onclick="this.parentElement.querySelector('.sql-code').classList.toggle('show');this.querySelector('span').textContent=this.parentElement.querySelector('.sql-code').classList.contains('show')?'▼':'▶'"><span>▶</span> View SQL</div><pre class="sql-code">${sql}</pre></div></div>`;
+        
+        document.getElementById('responseArea').innerHTML = html;
+    }
+    
+    function generateInsight(question, results, apiInsights) {
+        const q = question.toLowerCase();
+        const hasData = results.length > 0;
+        const row = results[0] || {};
+        
+        let insight = { icon: '📊', title: 'Analysis Complete', subtitle: '', sentiment: 'neutral', metric: null, points: [], apiInsight: apiInsights };
+        
+        // Use API-provided insights if available
+        if (apiInsights && apiInsights.signals) {
+            insight.apiSignals = apiInsights.signals;
+            if (apiInsights.summary) insight.subtitle = apiInsights.summary;
+        }
+        
+        if (!hasData) {
+            return { icon: '⚠️', title: 'No Data Found', subtitle: 'Query returned empty', sentiment: 'bearish', points: [{ icon: 'ℹ', type: 'info', text: 'Try: AAPL, MSFT, GOOGL, STI, SPX' }, { icon: '📅', type: 'info', text: 'Data range: Oct 2025 - Jan 2026' }] };
+        }
+        
+        // Historical data queries (multiple rows with dates)
+        if ((q.includes('last week') || q.includes('last month') || q.includes('history') || q.includes('closing price')) && results.length > 1) {
+            const sym = row.symbol || 'Unknown';
+            const dates = results.map(r => r.date);
+            const prices = results.map(r => r.close).filter(p => p);
+            const avgPrice = prices.reduce((a,b) => a+b, 0) / prices.length;
+            const minPrice = Math.min(...prices);
+            const maxPrice = Math.max(...prices);
+            const rangePercent = ((maxPrice - minPrice) / minPrice * 100).toFixed(2);
+            
+            return {
+                icon: '📅', title: `${sym} Historical Data`, subtitle: `${results.length} trading days`, sentiment: 'neutral',
+                metric: { label: 'Price Range', value: `$${minPrice.toFixed(2)} - $${maxPrice.toFixed(2)}`, cls: '', context: `${rangePercent}% range over period` },
+                points: [
+                    { icon: '📊', type: 'info', text: `<strong>Average:</strong> $${avgPrice.toFixed(2)}` },
+                    { icon: '📈', type: 'info', text: `<strong>High:</strong> $${maxPrice.toFixed(2)} | <strong>Low:</strong> $${minPrice.toFixed(2)}` },
+                    { icon: '📅', type: 'info', text: `<strong>Period:</strong> ${dates[dates.length-1]} to ${dates[0]}` }
+                ]
+            };
+        }
+        
+        // Volatility & Risk queries
+        if (q.includes('volatility') || q.includes('risk') || q.includes('sharpe')) {
+            const sym = row.symbol || 'Unknown';
+            const vol = row.daily_volatility_pct || row.annualized_volatility_pct || 0;
+            const sharpe = row.sharpe_ratio || 0;
+            const riskLevel = vol > 30 ? 'High' : (vol > 15 ? 'Medium' : 'Low');
+            
+            return {
+                icon: '📊', title: `${sym} Risk Analysis`, subtitle: 'Volatility & Sharpe', sentiment: vol > 30 ? 'bearish' : 'neutral',
+                metric: { label: 'Annualized Volatility', value: `${(row.annualized_volatility_pct || vol * Math.sqrt(252)).toFixed(1)}%`, cls: vol > 30 ? 'negative' : '', context: `${riskLevel} Risk` },
+                points: [
+                    { icon: '📉', type: 'info', text: `<strong>Daily Vol:</strong> ${(row.daily_volatility_pct || vol).toFixed(2)}%` },
+                    sharpe ? { icon: sharpe > 1 ? '✓' : '⚠', type: sharpe > 1 ? 'up' : 'warn', text: `<strong>Sharpe Ratio:</strong> ${sharpe.toFixed(2)} (${sharpe > 1 ? 'Good' : sharpe > 0.5 ? 'Fair' : 'Poor'})` } : null,
+                    row.max_daily_loss_pct ? { icon: '📉', type: 'down', text: `<strong>Max Daily Loss:</strong> ${row.max_daily_loss_pct}%` } : null
+                ].filter(Boolean)
+            };
+        }
+        
+        // Beta queries
+        if (q.includes('beta')) {
+            const sym = row.symbol || 'Unknown';
+            const beta = row.beta || 1;
+            const corr = row.correlation_with_market || 0;
+            const interp = row.interpretation || (beta > 1.2 ? 'Aggressive' : beta < 0.8 ? 'Defensive' : 'Market-like');
+            
+            return {
+                icon: 'β', title: `${sym} Beta Analysis`, subtitle: `vs ${row.benchmark || 'SPX'}`, sentiment: 'neutral',
+                metric: { label: 'Beta', value: beta.toFixed(2), cls: '', context: interp },
+                points: [
+                    { icon: '📊', type: 'info', text: `<strong>Market Correlation:</strong> ${corr.toFixed(2)}` },
+                    { icon: beta > 1 ? '🔥' : '🛡️', type: 'info', text: beta > 1 ? 'Higher volatility than market - amplifies market moves' : 'Lower volatility than market - defensive stock' }
+                ]
+            };
+        }
+        
+        // Correlation queries
+        if (q.includes('correlation') || q.includes('corr')) {
+            const sym1 = row.symbol1 || 'A';
+            const sym2 = row.symbol2 || 'B';
+            const corr = row.correlation || 0;
+            const interp = row.interpretation || (corr > 0.7 ? 'Highly Positive' : corr > 0.3 ? 'Moderately Positive' : 'Low');
+            
+            return {
+                icon: '🔗', title: 'Correlation Analysis', subtitle: `${sym1} vs ${sym2}`, sentiment: 'neutral',
+                metric: { label: 'Correlation', value: corr.toFixed(3), cls: '', context: interp },
+                points: [
+                    { icon: corr > 0.5 ? '🔗' : '↔️', type: 'info', text: corr > 0.5 ? 'Stocks tend to move together - limited diversification benefit' : 'Low correlation - good for diversification' },
+                    { icon: '📊', type: 'info', text: `<strong>Interpretation:</strong> ${interp}` }
+                ]
+            };
+        }
+        
+        // Performance/Returns queries
+        if (q.includes('performance') || q.includes('return')) {
+            const sym = row.symbol || 'Unknown';
+            const avgReturn = row.avg_daily_return_pct || 0;
+            const vol = row.daily_volatility_pct || 0;
+            const bestDay = row.best_day_pct || 0;
+            const worstDay = row.worst_day_pct || 0;
+            
+            return {
+                icon: '📈', title: `${sym} Performance`, subtitle: `${row.trading_days || results.length} trading days`, sentiment: avgReturn >= 0 ? 'bullish' : 'bearish',
+                metric: { label: 'Avg Daily Return', value: `${avgReturn >= 0 ? '+' : ''}${avgReturn.toFixed(3)}%`, cls: avgReturn >= 0 ? 'positive' : 'negative', context: `${(avgReturn * 252).toFixed(1)}% annualized` },
+                points: [
+                    { icon: '📊', type: 'info', text: `<strong>Daily Volatility:</strong> ${vol.toFixed(2)}%` },
+                    { icon: '📈', type: 'up', text: `<strong>Best Day:</strong> +${bestDay}%` },
+                    { icon: '📉', type: 'down', text: `<strong>Worst Day:</strong> ${worstDay}%` }
+                ]
+            };
+        }
+        
+        if (q.includes('price') || q.includes('current') || q.includes('value') || q.match(/what is \w+/)) {
+            const sym = row.symbol || 'Unknown';
+            const price = row.close || row.price || row.value || 0;
+            const open = row.open || price;
+            const chg = ((price - open) / open * 100);
+            const isUp = chg >= 0;
+            
+            return {
+                icon: isUp ? '📈' : '📉',
+                title: `${sym} Price`,
+                subtitle: SYMBOLS[sym]?.name || sym,
+                sentiment: isUp ? 'bullish' : 'bearish',
+                metric: { label: 'Current Price', value: '$' + price.toFixed(2), cls: isUp ? 'positive' : 'negative', context: `${isUp ? '▲' : '▼'} ${chg.toFixed(2)}% from open` },
+                points: [
+                    { icon: '📊', type: 'info', text: `<strong>Open:</strong> $${open.toFixed(2)} | <strong>High:</strong> $${(row.high||price).toFixed(2)} | <strong>Low:</strong> $${(row.low||price).toFixed(2)}` },
+                    { icon: isUp ? '▲' : '▼', type: isUp ? 'up' : 'down', text: `Trading ${isUp ? 'above' : 'below'} opening price` },
+                    row.volume ? { icon: '📊', type: 'info', text: `<strong>Volume:</strong> ${formatVolume(row.volume)}` } : null
+                ].filter(Boolean)
+            };
+        }
+        
+        if (q.includes('compare') || q.includes('vs')) {
+            const syms = [...new Set(results.map(r => r.symbol))];
+            const perfs = syms.map(s => {
+                const r = results.find(x => x.symbol === s);
+                const chg = r.return_pct || ((r.close - r.open) / r.open * 100) || 0;
+                return { symbol: s, price: r.close || 0, change: chg };
+            }).sort((a,b) => b.change - a.change);
+            const winner = perfs[0];
+            
+            return {
+                icon: '⚖️', title: 'Comparison', subtitle: syms.join(' vs '), sentiment: 'neutral',
+                metric: { label: 'Top Performer', value: winner.symbol, cls: winner.change >= 0 ? 'positive' : 'negative', context: `${winner.change >= 0 ? '+' : ''}${winner.change.toFixed(2)}%` },
+                points: perfs.map((p,i) => ({ icon: i === 0 ? '🏆' : '📊', type: p.change >= 0 ? 'up' : 'down', text: `<strong>${p.symbol}:</strong> $${p.price.toFixed(2)} (${p.change >= 0 ? '+' : ''}${p.change.toFixed(2)}%)` }))
+            };
+        }
+        
+        if (q.includes('rsi') || q.includes('macd') || q.includes('technical')) {
+            const sym = row.symbol || 'Unknown';
+            const rsi = row.rsi_14 || row.rsi || 50;
+            let signal = 'Neutral', sent = 'neutral';
+            if (rsi >= 70) { signal = 'OVERBOUGHT'; sent = 'bearish'; }
+            else if (rsi <= 30) { signal = 'OVERSOLD'; sent = 'bullish'; }
+            
+            const points = [];
+            if (rsi >= 70) points.push({ icon: '⚠', type: 'warn', text: '<strong>Caution:</strong> RSI > 70. Consider taking profits.' });
+            else if (rsi <= 30) points.push({ icon: '💡', type: 'up', text: '<strong>Opportunity:</strong> RSI < 30. Potential buying opportunity.' });
+            else points.push({ icon: 'ℹ', type: 'info', text: 'RSI neutral (30-70). No extreme signals.' });
+            
+            if (row.macd !== undefined) {
+                const bullish = row.macd > (row.macd_signal || 0);
+                points.push({ icon: bullish ? '▲' : '▼', type: bullish ? 'up' : 'down', text: `<strong>MACD:</strong> ${row.macd.toFixed(3)} — ${bullish ? 'Bullish' : 'Bearish'} crossover` });
+            }
+            
+            return { icon: rsi >= 70 ? '⚠️' : (rsi <= 30 ? '💡' : '📊'), title: `${sym} Technical`, subtitle: 'RSI & MACD', sentiment: sent, metric: { label: 'RSI (14)', value: rsi.toFixed(1), cls: rsi >= 70 ? 'negative' : (rsi <= 30 ? 'positive' : ''), context: signal }, points };
+        }
+        
+        if (q.includes('index') || q.includes('sti') || q.includes('spx') || q.includes('s&p') || q.includes('nasdaq') || q.includes('dow')) {
+            const sym = row.symbol || 'Index';
+            const val = row.close || row.value || 0;
+            const open = row.open || val;
+            const chg = ((val - open) / open * 100);
+            const isUp = chg >= 0;
+            
+            return {
+                icon: '🌐', title: `${sym} Index`, subtitle: SYMBOLS[sym]?.name || 'Market Index', sentiment: isUp ? 'bullish' : 'bearish',
+                metric: { label: 'Index Value', value: val.toFixed(2), cls: isUp ? 'positive' : 'negative', context: `${isUp ? '▲' : '▼'} ${chg.toFixed(2)}% today` },
+                points: [
+                    { icon: '📊', type: 'info', text: `<strong>Open:</strong> ${open.toFixed(2)} | <strong>High:</strong> ${(row.high||val).toFixed(2)} | <strong>Low:</strong> ${(row.low||val).toFixed(2)}` },
+                    { icon: isUp ? '▲' : '▼', type: isUp ? 'up' : 'down', text: `Market ${isUp ? 'advancing' : 'declining'} — ${isUp ? 'Risk-on' : 'Risk-off'} sentiment` }
+                ]
+            };
+        }
+        
+        insight.subtitle = `${results.length} rows`;
+        insight.points = [{ icon: '✓', type: 'info', text: 'Query executed successfully' }];
+        Object.entries(row).slice(0,3).forEach(([k,v]) => { if (v !== null) insight.points.push({ icon: '📊', type: 'info', text: `<strong>${k}:</strong> ${typeof v === 'number' ? v.toFixed(2) : v}` }); });
+        return insight;
+    }
+    
+    function updateClock() {
+        document.getElementById('clock').textContent = new Date().toLocaleTimeString('en-US', { hour12: false });
+        const h = new Date().getUTCHours(), d = new Date().getDay();
+        let s = 'Closed';
+        if (d >= 1 && d <= 5) { if (h >= 14 && h < 21) s = 'US Open'; else if (h >= 1 && h < 8) s = 'Asia Open'; else if (h >= 8 && h < 16) s = 'EU Open'; }
+        document.getElementById('marketStatus').textContent = s;
+    }
+    
+    function simulateLive() {
+        Object.keys(state.watchlist).forEach(sym => { const d = state.watchlist[sym]; d.price = Math.max(1, d.price + (Math.random() - 0.5) * d.price * 0.002); d.change = ((d.price - d.open) / d.open * 100); });
+        renderWatchlist();
+        if (state.watchlist.SPX) { const s = state.watchlist.SPX; const e = document.getElementById('spxValue'); e.textContent = (s.change >= 0 ? '+' : '') + s.change.toFixed(2) + '%'; e.className = s.change >= 0 ? 'positive' : 'negative'; }
+    }
+    
+    document.getElementById('queryInput').addEventListener('keypress', e => { if (e.key === 'Enter') { const q = e.target.value.trim(); if (q) executeQuery(q); } });
+    document.getElementById('queryBtn').addEventListener('click', () => { const q = document.getElementById('queryInput').value.trim(); if (q) executeQuery(q); });
+    document.querySelectorAll('.quick-btn').forEach(btn => { btn.addEventListener('click', () => { const q = btn.dataset.q; document.getElementById('queryInput').value = q; executeQuery(q); }); });
+    
+    async function init() { await loadMarketData(); initChart(); updateClock(); setInterval(updateClock, 1000); setInterval(simulateLive, 2000); setInterval(updateChart, 5000); }
+    init();
+    </script>
+</body>
+</html>

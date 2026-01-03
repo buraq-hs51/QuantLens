@@ -1,0 +1,200 @@
+# =============================================================================
+# Spark History Server & Monitoring
+# =============================================================================
+# Provides access to completed Spark application logs and metrics
+# =============================================================================
+
+---
+# Persistent Volume Claim for Spark event logs
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: spark-events-pvc
+  namespace: spark
+  labels:
+    app.kubernetes.io/name: spark
+    app.kubernetes.io/component: history-server
+spec:
+  accessModes:
+    - ReadWriteMany
+  resources:
+    requests:
+      storage: 10Gi
+  storageClassName: standard
+
+---
+# Spark History Server Deployment
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: spark-history-server
+  namespace: spark
+  labels:
+    app.kubernetes.io/name: spark
+    app.kubernetes.io/component: history-server
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: spark
+      app.kubernetes.io/component: history-server
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: spark
+        app.kubernetes.io/component: history-server
+    spec:
+      serviceAccountName: spark-driver
+      containers:
+        - name: history-server
+          image: bitnami/spark:3.5.0
+          imagePullPolicy: IfNotPresent
+          command:
+            - /opt/bitnami/spark/sbin/start-history-server.sh
+          ports:
+            - name: web-ui
+              containerPort: 18080
+              protocol: TCP
+          env:
+            - name: SPARK_HISTORY_OPTS
+              value: "-Dspark.history.fs.logDirectory=/tmp/spark-events -Dspark.history.ui.port=18080"
+          resources:
+            requests:
+              cpu: "250m"
+              memory: 512Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+          volumeMounts:
+            - name: spark-events
+              mountPath: /tmp/spark-events
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 18080
+            initialDelaySeconds: 30
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 18080
+            initialDelaySeconds: 10
+            periodSeconds: 5
+      volumes:
+        - name: spark-events
+          persistentVolumeClaim:
+            claimName: spark-events-pvc
+
+---
+# History Server Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: spark-history-server
+  namespace: spark
+  labels:
+    app.kubernetes.io/name: spark
+    app.kubernetes.io/component: history-server
+spec:
+  type: NodePort
+  ports:
+    - name: web-ui
+      port: 18080
+      targetPort: 18080
+      nodePort: 30180
+      protocol: TCP
+  selector:
+    app.kubernetes.io/name: spark
+    app.kubernetes.io/component: history-server
+
+---
+# Spark Thrift Server for JDBC/ODBC connectivity
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: spark-thrift-server
+  namespace: spark
+  labels:
+    app.kubernetes.io/name: spark
+    app.kubernetes.io/component: thrift-server
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: spark
+      app.kubernetes.io/component: thrift-server
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: spark
+        app.kubernetes.io/component: thrift-server
+    spec:
+      serviceAccountName: spark-driver
+      containers:
+        - name: thrift-server
+          image: bitnami/spark:3.5.0
+          imagePullPolicy: IfNotPresent
+          command:
+            - /bin/bash
+            - -c
+            - |
+              /opt/bitnami/spark/sbin/start-thriftserver.sh \
+                --master spark://spark-master:7077 \
+                --hiveconf hive.server2.thrift.port=10000 \
+                --hiveconf hive.server2.thrift.bind.host=0.0.0.0 \
+                --driver-memory 2g \
+                --executor-memory 2g \
+                --num-executors 2
+              tail -f /dev/null
+          ports:
+            - name: thrift
+              containerPort: 10000
+              protocol: TCP
+            - name: web-ui
+              containerPort: 4040
+              protocol: TCP
+          env:
+            - name: SPARK_MASTER_URL
+              value: "spark://spark-master:7077"
+          resources:
+            requests:
+              cpu: "500m"
+              memory: 2Gi
+            limits:
+              cpu: "2"
+              memory: 4Gi
+          livenessProbe:
+            tcpSocket:
+              port: 10000
+            initialDelaySeconds: 120
+            periodSeconds: 30
+          readinessProbe:
+            tcpSocket:
+              port: 10000
+            initialDelaySeconds: 60
+            periodSeconds: 10
+
+---
+# Thrift Server Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: spark-thrift-server
+  namespace: spark
+  labels:
+    app.kubernetes.io/name: spark
+    app.kubernetes.io/component: thrift-server
+spec:
+  type: ClusterIP
+  ports:
+    - name: thrift
+      port: 10000
+      targetPort: 10000
+      protocol: TCP
+    - name: web-ui
+      port: 4040
+      targetPort: 4040
+      protocol: TCP
+  selector:
+    app.kubernetes.io/name: spark
+    app.kubernetes.io/component: thrift-server

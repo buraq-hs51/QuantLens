@@ -1,0 +1,104 @@
+# =============================================================================
+# Kind Cluster Configuration for Multi-Node Spark on Kubernetes
+# =============================================================================
+# Creates a production-like multi-node cluster for local development
+# 1 control-plane + 3 worker nodes for Spark executors
+# =============================================================================
+
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: nl2sql-spark-cluster
+
+# Network configuration
+networking:
+  # Use default CNI
+  disableDefaultCNI: false
+  # Pod subnet
+  podSubnet: "10.244.0.0/16"
+  # Service subnet
+  serviceSubnet: "10.96.0.0/12"
+  # API server address (accessible from host)
+  apiServerAddress: "127.0.0.1"
+  apiServerPort: 6443
+
+# Cluster nodes configuration
+nodes:
+  # Control Plane Node
+  - role: control-plane
+    image: kindest/node:v1.29.0
+    kubeadmConfigPatches:
+      - |
+        kind: InitConfiguration
+        nodeRegistration:
+          kubeletExtraArgs:
+            node-labels: "node-type=control-plane"
+    extraPortMappings:
+      # Kubernetes API
+      - containerPort: 6443
+        hostPort: 6443
+        protocol: TCP
+      # Spark UI (Master)
+      - containerPort: 30080
+        hostPort: 8080
+        protocol: TCP
+      # Spark UI (Driver)
+      - containerPort: 30040
+        hostPort: 4040
+        protocol: TCP
+      # NL2SQL API
+      - containerPort: 30800
+        hostPort: 8000
+        protocol: TCP
+      # Spark History Server
+      - containerPort: 30180
+        hostPort: 18080
+        protocol: TCP
+
+  # Worker Node 1 - Spark Executor
+  - role: worker
+    image: kindest/node:v1.29.0
+    kubeadmConfigPatches:
+      - |
+        kind: JoinConfiguration
+        nodeRegistration:
+          kubeletExtraArgs:
+            node-labels: "node-type=spark-worker,spark-role=executor"
+    extraMounts:
+      # Mount for Spark scratch space
+      - hostPath: /tmp/spark-worker-1
+        containerPath: /spark-local
+        readOnly: false
+
+  # Worker Node 2 - Spark Executor
+  - role: worker
+    image: kindest/node:v1.29.0
+    kubeadmConfigPatches:
+      - |
+        kind: JoinConfiguration
+        nodeRegistration:
+          kubeletExtraArgs:
+            node-labels: "node-type=spark-worker,spark-role=executor"
+    extraMounts:
+      - hostPath: /tmp/spark-worker-2
+        containerPath: /spark-local
+        readOnly: false
+
+  # Worker Node 3 - Spark Executor
+  - role: worker
+    image: kindest/node:v1.29.0
+    kubeadmConfigPatches:
+      - |
+        kind: JoinConfiguration
+        nodeRegistration:
+          kubeletExtraArgs:
+            node-labels: "node-type=spark-worker,spark-role=executor"
+    extraMounts:
+      - hostPath: /tmp/spark-worker-3
+        containerPath: /spark-local
+        readOnly: false
+
+# Container registry mirrors (optional, for faster pulls)
+containerdConfigPatches:
+  - |-
+    [plugins."io.containerd.grpc.v1.cri".registry.mirrors."docker.io"]
+      endpoint = ["https://registry-1.docker.io"]

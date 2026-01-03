@@ -1,0 +1,56 @@
+# InHouse-NL2SQL Requirements
+# Generated from pyproject.toml dependencies
+
+# Core ML/LLM
+torch>=2.0.0
+transformers>=4.36.0
+accelerate>=0.25.0
+peft>=0.7.0
+bitsandbytes>=0.41.0
+sentencepiece>=0.1.99
+
+# Embeddings & Vector Store
+sentence-transformers>=2.2.2
+faiss-cpu>=1.7.4
+
+# SQL Processing
+sqlparse>=0.4.4
+sqlglot>=20.0.0
+
+# API & Serving
+fastapi>=0.104.0
+uvicorn[standard]>=0.24.0
+pydantic>=2.5.0
+pydantic-settings>=2.1.0
+
+# Data Processing
+pandas>=2.0.0
+numpy>=1.24.0
+pyarrow>=14.0.0
+
+# Database Connectors
+duckdb>=0.9.0
+
+# Spark / Distributed Processing
+pyspark>=3.5.0
+pyhive[hive]>=0.7.0
+
+# Kubernetes Client
+kubernetes>=28.0.0
+
+# SSE / Streaming
+sse-starlette>=1.8.0
+
+# Configuration & Utils
+pyyaml>=6.0
+python-dotenv>=1.0.0
+structlog>=23.2.0
+rich>=13.0.0
+
+# Caching
+diskcache>=5.6.0
+
+# Async
+aiohttp>=3.9.0
+asyncio-throttle>=1.0.2
+httpx>=0.25.0

@@ -1,0 +1,164 @@
+[build-system]
+requires = ["setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "quantlens"
+version = "2.0.0"
+description = "QuantLens - AI-powered NL2SQL for Quantitative Finance"
+readme = "README.md"
+license = {text = "MIT"}
+authors = [
+    {name = "Shadaab Ahmed", email = "shadaab@example.com"}
+]
+requires-python = ">=3.10"
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+keywords = ["nlp", "sql", "llm", "quant", "finance", "trading", "natural-language"]
+
+dependencies = [
+    # Core ML/LLM
+    "torch>=2.0.0",
+    "transformers>=4.36.0",
+    "accelerate>=0.25.0",
+    "peft>=0.7.0",                    # LoRA/QLoRA fine-tuning
+    "bitsandbytes>=0.41.0",           # Quantization
+    "sentencepiece>=0.1.99",          # Tokenizer support
+    
+    # Embeddings & Vector Store
+    "sentence-transformers>=2.2.2",
+    "faiss-cpu>=1.7.4",               # Vector similarity search
+    
+    # SQL Processing
+    "sqlparse>=0.4.4",                # SQL parsing
+    "sqlglot>=20.0.0",                # SQL dialect translation
+    
+    # API & Serving
+    "fastapi>=0.104.0",
+    "uvicorn[standard]>=0.24.0",
+    "pydantic>=2.5.0",
+    "pydantic-settings>=2.1.0",
+    
+    # Data Processing
+    "pandas>=2.0.0",
+    "numpy>=1.24.0",
+    "pyarrow>=14.0.0",
+    
+    # Database Connectors
+    "duckdb>=0.9.0",                  # Local testing
+    
+    # Configuration & Utils
+    "pyyaml>=6.0",
+    "python-dotenv>=1.0.0",
+    "structlog>=23.2.0",              # Structured logging
+    "rich>=13.0.0",                   # Pretty console output
+    
+    # Caching
+    "diskcache>=5.6.0",               # Local disk cache
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.4.0",
+    "pytest-cov>=4.1.0",
+    "pytest-asyncio>=0.21.0",
+    "hypothesis>=6.92.0",             # Property-based testing
+    "black>=23.12.0",
+    "ruff>=0.1.8",
+    "mypy>=1.7.0",
+    "pre-commit>=3.6.0",
+]
+
+openai = [
+    "openai>=1.6.0",                  # OpenAI fallback
+]
+
+spark = [
+    "pyspark>=3.5.0",                 # Distributed execution
+]
+
+snowflake = [
+    "snowflake-connector-python>=3.6.0",
+]
+
+monitoring = [
+    "prometheus-client>=0.19.0",
+    "opentelemetry-api>=1.22.0",
+    "opentelemetry-sdk>=1.22.0",
+]
+
+all = [
+    "inhouse-nl2sql[dev,openai,spark,snowflake,monitoring]",
+]
+
+[project.scripts]
+nl2sql = "src.api.main:main"
+nl2sql-train = "scripts.train:main"
+nl2sql-eval = "scripts.evaluate:main"
+
+[project.urls]
+Homepage = "https://github.com/shadaabahmed/inhouse-nl2sql"
+Documentation = "https://github.com/shadaabahmed/inhouse-nl2sql#readme"
+Repository = "https://github.com/shadaabahmed/inhouse-nl2sql"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["src*"]
+
+[tool.black]
+line-length = 88
+target-version = ["py310", "py311", "py312"]
+include = '\.pyi?$'
+exclude = '''
+/(
+    \.git
+    | \.hg
+    | \.mypy_cache
+    | \.tox
+    | \.venv
+    | _build
+    | buck-out
+    | build
+    | dist
+    | models
+)/
+'''
+
+[tool.ruff]
+line-length = 88
+select = [
+    "E",   # pycodestyle errors
+    "W",   # pycodestyle warnings
+    "F",   # pyflakes
+    "I",   # isort
+    "B",   # flake8-bugbear
+    "C4",  # flake8-comprehensions
+    "UP",  # pyupgrade
+]
+ignore = [
+    "E501",  # line too long (handled by black)
+    "B008",  # do not perform function calls in argument defaults
+]
+
+[tool.mypy]
+python_version = "3.10"
+warn_return_any = true
+warn_unused_configs = true
+disallow_untyped_defs = true
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+python_classes = ["Test*"]
+python_functions = ["test_*"]
+addopts = "-v --cov=src --cov-report=term-missing"
+asyncio_mode = "auto"

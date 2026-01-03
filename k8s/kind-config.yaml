@@ -1,0 +1,45 @@
+# Kind Cluster Configuration
+# Creates a multi-node cluster for testing Kubernetes deployments
+
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: nl2sql-cluster
+
+nodes:
+  # Control plane node
+  - role: control-plane
+    kubeadmConfigPatches:
+      - |
+        kind: InitConfiguration
+        nodeRegistration:
+          kubeletExtraArgs:
+            node-labels: "ingress-ready=true"
+    extraPortMappings:
+      # API server port
+      - containerPort: 30000
+        hostPort: 8000
+        protocol: TCP
+      # Spark UI
+      - containerPort: 30080
+        hostPort: 8080
+        protocol: TCP
+      # Spark Master
+      - containerPort: 30077
+        hostPort: 7077
+        protocol: TCP
+
+  # Worker nodes for Spark
+  - role: worker
+    labels:
+      node-type: spark-worker
+  - role: worker
+    labels:
+      node-type: spark-worker
+  - role: worker
+    labels:
+      node-type: spark-worker
+
+# Networking configuration
+networking:
+  apiServerAddress: "127.0.0.1"
+  apiServerPort: 6443

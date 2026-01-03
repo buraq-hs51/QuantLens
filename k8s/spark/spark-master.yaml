@@ -1,0 +1,210 @@
+# =============================================================================
+# Spark Master Deployment (Standalone Mode on K8s)
+# =============================================================================
+# Multi-node Spark cluster with master for job coordination
+# =============================================================================
+
+---
+# Spark Master ConfigMap
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: spark-master-config
+  namespace: spark
+  labels:
+    app.kubernetes.io/name: spark
+    app.kubernetes.io/component: master
+data:
+  # Spark defaults
+  spark-defaults.conf: |
+    spark.master                       spark://spark-master:7077
+    spark.driver.memory                2g
+    spark.executor.memory              2g
+    spark.executor.cores               2
+    spark.sql.adaptive.enabled         true
+    spark.sql.adaptive.coalescePartitions.enabled true
+    spark.serializer                   org.apache.spark.serializer.KryoSerializer
+    spark.kryoserializer.buffer.max    256m
+    spark.sql.shuffle.partitions       200
+    spark.default.parallelism          100
+    spark.network.timeout              600s
+    spark.executor.heartbeatInterval   60s
+    spark.dynamicAllocation.enabled    true
+    spark.dynamicAllocation.minExecutors 2
+    spark.dynamicAllocation.maxExecutors 10
+    spark.dynamicAllocation.executorIdleTimeout 60s
+    spark.shuffle.service.enabled      true
+    spark.eventLog.enabled             true
+    spark.eventLog.dir                 /tmp/spark-events
+    spark.history.fs.logDirectory      /tmp/spark-events
+    spark.ui.reverseProxy              true
+    spark.ui.reverseProxyUrl           /
+    
+  # Spark environment
+  spark-env.sh: |
+    #!/usr/bin/env bash
+    export SPARK_MASTER_HOST=spark-master
+    export SPARK_MASTER_PORT=7077
+    export SPARK_MASTER_WEBUI_PORT=8080
+    export SPARK_WORKER_CORES=2
+    export SPARK_WORKER_MEMORY=4g
+    export SPARK_WORKER_WEBUI_PORT=8081
+    export SPARK_LOCAL_DIRS=/tmp/spark-local
+    export SPARK_LOG_DIR=/tmp/spark-logs
+    export SPARK_DAEMON_MEMORY=1g
+
+---
+# Spark Master Deployment
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: spark-master
+  namespace: spark
+  labels:
+    app.kubernetes.io/name: spark
+    app.kubernetes.io/component: master
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: spark
+      app.kubernetes.io/component: master
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: spark
+        app.kubernetes.io/component: master
+    spec:
+      serviceAccountName: spark-driver
+      hostname: spark-master
+      containers:
+        - name: spark-master
+          image: bitnami/spark:3.5.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: master
+              containerPort: 7077
+              protocol: TCP
+            - name: web-ui
+              containerPort: 8080
+              protocol: TCP
+            - name: rest
+              containerPort: 6066
+              protocol: TCP
+          env:
+            - name: SPARK_MODE
+              value: "master"
+            - name: SPARK_MASTER_HOST
+              value: "spark-master"
+            - name: SPARK_MASTER_PORT
+              value: "7077"
+            - name: SPARK_MASTER_WEBUI_PORT
+              value: "8080"
+            - name: SPARK_RPC_AUTHENTICATION_ENABLED
+              value: "no"
+            - name: SPARK_RPC_ENCRYPTION_ENABLED
+              value: "no"
+            - name: SPARK_LOCAL_STORAGE_ENCRYPTION_ENABLED
+              value: "no"
+            - name: SPARK_SSL_ENABLED
+              value: "no"
+          resources:
+            requests:
+              cpu: "500m"
+              memory: 1Gi
+            limits:
+              cpu: "2"
+              memory: 2Gi
+          volumeMounts:
+            - name: spark-config
+              mountPath: /opt/bitnami/spark/conf/spark-defaults.conf
+              subPath: spark-defaults.conf
+            - name: spark-events
+              mountPath: /tmp/spark-events
+            - name: spark-logs
+              mountPath: /tmp/spark-logs
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 8080
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 8080
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+      volumes:
+        - name: spark-config
+          configMap:
+            name: spark-master-config
+        - name: spark-events
+          emptyDir: {}
+        - name: spark-logs
+          emptyDir: {}
+      affinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - key: node-type
+                    operator: In
+                    values:
+                      - control-plane
+
+---
+# Spark Master Service (ClusterIP for internal access)
+apiVersion: v1
+kind: Service
+metadata:
+  name: spark-master
+  namespace: spark
+  labels:
+    app.kubernetes.io/name: spark
+    app.kubernetes.io/component: master
+spec:
+  type: ClusterIP
+  ports:
+    - name: master
+      port: 7077
+      targetPort: 7077
+      protocol: TCP
+    - name: web-ui
+      port: 8080
+      targetPort: 8080
+      protocol: TCP
+    - name: rest
+      port: 6066
+      targetPort: 6066
+      protocol: TCP
+  selector:
+    app.kubernetes.io/name: spark
+    app.kubernetes.io/component: master
+
+---
+# Spark Master Service (NodePort for external access)
+apiVersion: v1
+kind: Service
+metadata:
+  name: spark-master-external
+  namespace: spark
+  labels:
+    app.kubernetes.io/name: spark
+    app.kubernetes.io/component: master
+spec:
+  type: NodePort
+  ports:
+    - name: web-ui
+      port: 8080
+      targetPort: 8080
+      nodePort: 30080
+      protocol: TCP
+  selector:
+    app.kubernetes.io/name: spark
+    app.kubernetes.io/component: master
